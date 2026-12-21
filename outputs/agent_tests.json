@@ -1,0 +1,80 @@
+{
+  "ceo": {
+    "task": "日次経営レポート生成テスト",
+    "owner": "ceo",
+    "status": "done",
+    "summary": "日次経営レポートを生成",
+    "artifact": "/home/hatch/workspace/goals/exmos-labs-ai/files/ExMOS_Labs/outputs/ceo_report.md",
+    "checks": {
+      "artifact_exists": true,
+      "has_source": true,
+      "confidence_stated": true,
+      "worker_ok": true
+    }
+  },
+  "rnd": {
+    "task": "Memory Hubテスト実行",
+    "owner": "rnd",
+    "status": "done",
+    "summary": "Memory Hubテスト合格",
+    "artifact": "/home/hatch/workspace/goals/exmos-labs-ai/files/ExMOS_Labs/outputs/rnd_report.md",
+    "checks": {
+      "artifact_exists": true,
+      "has_source": true,
+      "confidence_stated": true,
+      "worker_ok": true
+    }
+  },
+  "market": {
+    "task": "調査レポート集約テスト",
+    "owner": "market",
+    "status": "done",
+    "summary": "調査レポート3件を集約",
+    "artifact": "/home/hatch/workspace/goals/exmos-labs-ai/files/ExMOS_Labs/outputs/market_summary.md",
+    "checks": {
+      "artifact_exists": true,
+      "has_source": true,
+      "confidence_stated": true,
+      "worker_ok": true
+    }
+  },
+  "marketing": {
+    "task": "公開記事ドラフト作成テスト",
+    "owner": "marketing",
+    "status": "done",
+    "summary": "公開記事ドラフトを作成（未公開）",
+    "artifact": "/home/hatch/workspace/goals/exmos-labs-ai/files/ExMOS_Labs/outputs/marketing_draft.md",
+    "checks": {
+      "artifact_exists": true,
+      "has_source": true,
+      "confidence_stated": true,
+      "worker_ok": true
+    }
+  },
+  "critic": {
+    "task": "記憶の出典検査テスト",
+    "owner": "critic",
+    "status": "done",
+    "summary": "出典なし主張0件を検出",
+    "artifact": "/home/hatch/workspace/goals/exmos-labs-ai/files/ExMOS_Labs/outputs/critic_report.md",
+    "checks": {
+      "artifact_exists": true,
+      "has_source": true,
+      "confidence_stated": true,
+      "worker_ok": true
+    }
+  },
+  "knowledge": {
+    "task": "バックアップと棚卸しテスト",
+    "owner": "knowledge",
+    "status": "done",
+    "summary": "JSONLバックアップ50レコード、記憶10件を棚卸し",
+    "artifact": "/home/hatch/workspace/goals/exmos-labs-ai/files/ExMOS_Labs/outputs/knowledge_report.md",
+    "checks": {
+      "artifact_exists": true,
+      "has_source": true,
+      "confidence_stated": true,
+      "worker_ok": true
+    }
+  }
+}
