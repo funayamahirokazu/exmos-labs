@@ -18,7 +18,7 @@ ALLOWED = {"public", "internal_nonconfidential"}
 def local_fallback(prompt):
     return {"provider": "local-fallback", "text": f"[local] 要約対象 {len(prompt)} 文字を受け付けました。LLM未接続のためローカルワーカーで処理してください。"}
 
-def generate(prompt, classification="public", transport=None, model="gemini-4-hydrogen"):
+def generate(prompt, classification="public", transport=None, model="gemini-3.5-flash-lite"):
     if classification not in ALLOWED:
         raise Refused(f"classification '{classification}' must not be sent to a free-tier LLM")
     key = os.environ.get("GEMINI_API_KEY")
