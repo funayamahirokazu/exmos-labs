@@ -4,3 +4,5 @@ __pycache__/
 outputs/*.jsonl
 .venv-langgraph/
 outputs/checkpoints.sqlite
+.env
+*.sqlite

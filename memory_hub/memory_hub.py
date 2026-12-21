@@ -201,7 +201,13 @@ def make_handler(db):
         def do_POST(self):
             u = urlparse(self.path)
             try:
-                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                token = os.environ.get("EXMOS_API_TOKEN")
+                if token and self.headers.get("Authorization") != f"Bearer {token}":
+                    return self._send(401, {"error": "unauthorized"})
+                length = int(self.headers.get("Content-Length", 0))
+                if length > 1_000_000:
+                    return self._send(413, {"error": "request too large"})
+                body = json.loads(self.rfile.read(length) or b"{}")
                 if u.path == "/memories":
                     self._send(201, {"id": add_memory(db, body["type"], body["title"], body["body"],
                                body.get("author", "unknown"), body.get("source", ""), body.get("evidence", ""),
