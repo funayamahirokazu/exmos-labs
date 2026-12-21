@@ -65,7 +65,7 @@ def checkout_test(db, pid, credits):
     init(db); con = mh.connect(db); pay_id = uid()
     con.execute("INSERT INTO payments VALUES (?,?,?,?,?,?,?)",
                 (pay_id, pid, credits, PRICES[credits], "stripe-test-mock", "paid_test", now()))
-    expires = (datetime.now(timezone.utc) + timedelta(days=365)).isoformat()
+    expires = (datetime.now(timezone.utc) + timedelta(days=180)).isoformat()
     con.execute("INSERT INTO credit_ledger VALUES (?,?,?,?,?,?)",
                 (uid(), pid, credits, "purchase_test", expires, now()))
     con.commit(); con.close()
