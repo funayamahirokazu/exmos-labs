@@ -285,6 +285,63 @@ def simple_form(lang,title,action,fields,button,session=None,extra="",trailing="
 <form method=post action="{action}"><input type=hidden name=lang value={lang}>{inputs}{trailing}
 <button class=btn>{E(button)}</button></form></section>""",session)
 
+def friendly_error(lang,code,raw=""):
+    """Map internal error strings to a plain-language explanation.
+
+    Browser users must never be left on a raw JSON / error-string screen
+    (reported 2026-12-22 as a "command screen" during login). The raw
+    detail is still shown small on the error page for reporting, and API
+    clients keep receiving JSON unchanged.
+    """
+    raw=str(raw or "")
+    if "invalid email or password" in raw:
+        return t(lang,"ログインに失敗しました。メールアドレスとパスワードを確認して、もう一度お試しください。",
+                      "Login failed. Please check your email and password and try again.")
+    if raw.startswith("too many"):
+        return t(lang,"試行回数が上限に達しました。しばらく時間をおいてから、もう一度お試しください。",
+                      "Too many attempts. Please wait a while and try again.")
+    if "login required" in raw:
+        return t(lang,"この操作にはログインが必要です。ログインしてから、もう一度お試しください。",
+                      "You need to log in for this action. Please log in and try again.")
+    if "CSRF" in raw:
+        return t(lang,"ページの有効期限が切れたか、セッションが変わりました。再読み込み、または再ログインしてから、もう一度お試しください。",
+                      "The page expired or your session changed. Please reload, or log in again and retry.")
+    if "consent" in raw:
+        return t(lang,"規約への同意が必要です。同意画面で内容を確認し、同意してから進んでください。",
+                      "Consent to the terms is required. Please review and agree on the consent page.")
+    if "eligibility" in raw:
+        return t(lang,"参加条件（18歳以上・日本国内在住）の確認が必要です。チェックを入れて、もう一度お試しください。",
+                      "Eligibility confirmation (18 or over, residing in Japan) is required.")
+    if "not configured" in raw:
+        return t(lang,"このログイン方法は現在設定されていません。別の方法でログインしてください。",
+                      "This login method is not configured yet. Please use another method.")
+    if code==404:
+        return t(lang,"お探しのページが見つかりませんでした。URLが変わったか、削除された可能性があります。",
+                      "The page you are looking for was not found. It may have moved or been removed.")
+    if code==403:
+        return t(lang,"この操作を行う権限がありません。ログイン状態を確認してください。",
+                      "You do not have permission for this action. Please check your login status.")
+    if code==429:
+        return t(lang,"アクセスが集中しています。しばらく時間をおいてから、もう一度お試しください。",
+                      "Too many requests. Please wait a while and try again.")
+    if code in (500,503):
+        return t(lang,"一時的な問題が発生しました（サーバー起動中や接続の遅延の場合があります）。少し時間をおいて、もう一度お試しください。",
+                      "A temporary problem occurred (the server may be starting up or the connection may be slow). Please wait a moment and try again.")
+    return t(lang,"入力内容を確認して、もう一度お試しください。",
+                  "Please check your input and try again.")
+
+def error_page(lang,code,raw="",session=None):
+    title=t(lang,"エラー","Error")
+    detail=(f'<p class=meta>{t(lang,"詳細","Details")}: {E(str(raw)[:300])}</p>'
+            if raw else "")
+    body=f"""<section class=card warn role=alert><h1>{title} ({code})</h1>
+<p>{E(friendly_error(lang,code,raw))}</p>{detail}
+<p><a class=btn href="/login?lang={lang}">{t(lang,"ログイン画面へ","Go to log in")}</a>
+<a class=btn alt href="/?lang={lang}">{t(lang,"研究トップへ","Go to research top")}</a></p>
+<p class=meta>{t(lang,"ブラウザの「戻る」で前の画面に戻ることもできます。","You can also use your browser's back button to return.")}</p>
+</section>"""
+    return layout(lang,title,body,session)
+
 
 LEGAL_DOCS = {"terms": ("TERMS.md", "利用規約", "Terms of Use"),
               "privacy": ("PRIVACY.md", "プライバシーポリシー", "Privacy Policy"),
@@ -418,6 +475,37 @@ def make_handler(db):
         def _csrf(self):
             c=self._cookies(); return c["exmos_csrf"].value if "exmos_csrf" in c else ""
         def _wants_html(self): return "text/html" in self.headers.get("Accept","")
+        def _is_api_request(self):
+            """True for API/JSON clients, which keep JSON error bodies.
+
+            Browser page/form requests get a friendly HTML error page
+            instead of a raw JSON screen.
+            """
+            u=urlparse(self.path); q=parse_qs(u.query)
+            if u.path.startswith("/admin") or u.path in ("/proposals","/review"):
+                return True
+            if q.get("format",[""])[0]=="json": return True
+            if "application/json" in self.headers.get("Content-Type",""):
+                return True
+            accept=self.headers.get("Accept","")
+            if "application/json" in accept and "text/html" not in accept:
+                return True
+            return False
+        def _send_error(self,code,raw="",lang="ja",session=None):
+            if self._is_api_request():
+                return self._send(code,{"error":str(raw)})
+            return self._send(code,error_page(lang,code,raw,session),
+                              "text/html")
+        def _exception_error(self,e,lang="ja",session=None):
+            if isinstance(e,PermissionError):
+                code=429 if str(e).startswith("too many") else 403
+            elif isinstance(e,(TimeoutError,ConnectionError,OSError)):
+                code=503
+            elif isinstance(e,(ValueError,KeyError)):
+                code=400
+            else:
+                code=500
+            return self._send_error(code,str(e),lang,session)
         def _redirect(self,url,headers=None):
             self._send(303,"", "text/html",[("Location",url)]+(headers or []))
         def _check_csrf(self,session,form):
@@ -449,8 +537,9 @@ def make_handler(db):
             return session["id"]
         def do_GET(self):
             u=urlparse(self.path); q=parse_qs(u.query); lang=lang_of(q,u.path)
-            session,_=self._session(); csrf=self._csrf()
+            session=None; csrf=self._csrf()
             try:
+                session,_=self._session()
                 if session and u.path in ("/mypage","/research/new","/credits") \
                         and not P.has_current_consent(db,session["id"]):
                     return self._redirect(f"/consent?lang={lang}")
@@ -504,7 +593,7 @@ def make_handler(db):
                     self._send(200,layout(lang,"New research",body,session),"text/html")
                 elif re.fullmatch(r"/research/[^/]+",u.path):
                     item=P.get_research(db,u.path.split("/")[2])
-                    if not item: return self._send(404,{"error":"not found"})
+                    if not item: return self._send_error(404,"not found",lang,session)
                     if q.get("format",[""])[0]=="json": return self._send(200,item)
                     self._send(200,thread_page(db,lang,session,csrf,item,q),"text/html")
                 elif u.path=="/ledger":
@@ -568,9 +657,16 @@ def make_handler(db):
                         buttons+=f'<a class=btn alt href="/auth/google?lang={lang}">{t(lang,"Googleでログイン","Log in with Google")}</a>'
                     if P.oauth_enabled("github"):
                         buttons+=f'<a class=btn alt href="/auth/github?lang={lang}">{t(lang,"GitHubでログイン","Log in with GitHub")}</a>'
+                    login_errors={
+                        "oauth":t(lang,"ログインに失敗しました。外部アカウントでの認証が完了しませんでした。もう一度お試しください。",
+                                       "Login failed. External account authentication did not complete. Please try again."),
+                        "login":t(lang,"ログインに失敗しました。メールアドレスとパスワードを確認して、もう一度お試しください。",
+                                       "Login failed. Please check your email and password and try again."),
+                        "rate":t(lang,"ログイン試行の上限に達しました。しばらく時間をおいてから、もう一度お試しください。",
+                                      "Too many login attempts. Please wait a while and try again.")}
+                    err=login_errors.get(q.get("error",[""])[0],"")
                     extra=(f"<p>{buttons}</p>" if buttons else "")+(
-                        f'<p class=warn card>{t(lang,"外部アカウントログインに失敗しました。もう一度お試しください。","External login failed. Please try again.")}</p>'
-                        if q.get("error",[""])[0]=="oauth" else "")
+                        f'<p class="warn card" role=alert>{E(err)}</p>' if err else "")
                     self._send(200,simple_form(lang,t(lang,"ログイン","Log in"),"/login",
                       [("email","Email","email"),("password",t(lang,"パスワード","Password"),"password")],
                       t(lang,"ログイン","Log in"),session,extra+
@@ -578,11 +674,14 @@ def make_handler(db):
                 elif u.path in ("/auth/google","/auth/github"):
                     provider=u.path.split("/")[2]
                     if not P.oauth_enabled(provider):
-                        return self._send(503,{"error":f"{provider} login is not configured"})
+                        return self._send_error(503,f"{provider} login is not configured",lang,session)
                     # Logged-in users explicitly link the external account.
                     url=P.begin_oauth(db,provider,
                                       link_participant_id=session["id"] if session else "")
-                    return self._redirect(url)
+                    # Remember UI language across the provider round-trip
+                    # so failure messages come back in the same language.
+                    return self._redirect(url,[("Set-Cookie",
+                        f"exmos_lang={lang}; SameSite=Lax; Path=/; Max-Age=600")])
                 elif u.path=="/register":
                     self._send(200,simple_form(lang,t(lang,"参加者登録","Register"),"/register",
                       [("name",t(lang,"名前","Name"),"text"),("email","Email","email"),
@@ -641,7 +740,7 @@ def make_handler(db):
                 elif u.path.startswith("/uploads/"):
                     name=os.path.basename(unquote(u.path.split("/",2)[2]))
                     path=os.path.join(upload_dir,name)
-                    if not os.path.isfile(path): return self._send(404,{"error":"not found"})
+                    if not os.path.isfile(path): return self._send_error(404,"not found",lang,session)
                     ext=os.path.splitext(name)[1].lower()
                     ctype={".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",
                            ".gif":"image/gif",".pdf":"application/pdf"}.get(ext,"text/plain")
@@ -651,8 +750,16 @@ def make_handler(db):
                                 ("X-Content-Type-Options","nosniff")])
                 elif u.path in ("/auth/google/callback","/auth/github/callback"):
                     provider=u.path.split("/")[2]
+                    if "lang" not in q:
+                        c=self._cookies()
+                        if "exmos_lang" in c and c["exmos_lang"].value in ("ja","en"):
+                            lang=c["exmos_lang"].value
+                    if q.get("error",[""])[0]:
+                        # User cancelled / provider denied: back to login
+                        # with a plain-language message.
+                        return self._redirect(f"/login?lang={lang}&error=oauth")
                     if not P.oauth_enabled(provider):
-                        return self._send(503,{"error":f"{provider} login is not configured"})
+                        return self._send_error(503,f"{provider} login is not configured",lang,session)
                     try:
                         pid=P.complete_oauth(db,provider,
                                              q.get("code",[""])[0],
@@ -667,9 +774,9 @@ def make_handler(db):
                     self._send(200,{"ranking":P.ranking(db),"ledger":P.public_ledger(db),
                         "research":items,"lifecycle":[P.evaluate_lifecycle(db,x["id"]) for x in items],
                         "report":mh.daily_report(db)})
-                else: self._send(404,{"error":"not found"})
+                else: self._send_error(404,"not found",lang,session)
             except Exception as e:
-                self._send(400,{"error":str(e)})
+                self._exception_error(e,lang,session)
         def _read_body(self):
             length=int(self.headers.get("Content-Length",0))
             if length>3_000_000: raise ValueError("too large")
@@ -723,8 +830,10 @@ def make_handler(db):
                 # Writes must reflect on the next page view.
                 P.invalidate_cache()
         def _do_post_impl(self):
-            u=urlparse(self.path); session,token=self._session()
+            u=urlparse(self.path); session=None; token=""
+            lang="ja"
             try:
+                session,token=self._session()
                 raw=self._read_body(); form,attachment=self._parse_form(raw)
                 lang=form.get("lang",["ja"])[0]
                 is_json="application/json" in self.headers.get("Content-Type","")
@@ -763,7 +872,7 @@ def make_handler(db):
                                          "18 or over and residing in Japan")
                     if P.rate_limit_exceeded(db,"register_ip",self._client_ip(),
                                              10,3600,failures_only=False):
-                        return self._send(429,{"error":"too many registrations; try again later"})
+                        return self._send_error(429,"too many registrations; try again later",lang,session)
                     P.record_auth_attempt(db,"register_ip",self._client_ip(),True)
                     pid=P.register(db,form["name"][0],form["email"][0],form["password"][0],lang)
                     P.record_consent(db,pid,context="register",
@@ -771,8 +880,17 @@ def make_handler(db):
                     if is_json: return self._send(200,{"participant_id":pid})
                     return self._redirect(f"/credits?lang={lang}",self._login_headers(pid))
                 if u.path=="/login":
-                    pid=P.authenticate(db,form["email"][0],form["password"][0],
-                                       ip=self._client_ip())
+                    try:
+                        pid=P.authenticate(db,form["email"][0],
+                                           form["password"][0],
+                                           ip=self._client_ip())
+                    except (ValueError,PermissionError) as e:
+                        if is_json: raise
+                        # Browser form: back to the login page with a
+                        # plain-language message, never a raw JSON screen.
+                        kind="rate" if str(e).startswith("too many") else "login"
+                        return self._redirect(
+                            f"/login?lang={lang}&error={kind}")
                     if is_json:
                         tok,csrf=P.create_session(db,pid)
                         return self._send(200,{"participant_id":pid,"csrf":csrf},
@@ -785,11 +903,11 @@ def make_handler(db):
                                           self._clear_cookie_headers())
                 if u.path in ("/credits/confirm","/checkout-test") \
                         and not purchase_enabled():
-                    return self._send(503,{"error":
+                    return self._send_error(503,
                         "クレジットの購入・決済はまだご利用いただけません"
                         "（無料の限定テスト運用中です） / Credit purchase "
                         "and payment are not available yet (free limited "
-                        "test operation)."})
+                        "test operation).",lang,session)
                 if u.path=="/credits/confirm":
                     pid=self._require_self(session,form)
                     if not P.has_current_consent(db,pid):
@@ -883,12 +1001,9 @@ def make_handler(db):
                     elif action=="start_review": result=P.start_review(db,prop,force=form.get("force",[""])[0]=="1")
                     else: raise ValueError("unknown action")
                     return self._send(200,result)
-                self._send(404,{"error":"not found"})
-            except PermissionError as e:
-                code=429 if str(e).startswith("too many") else 403
-                self._send(code,{"error":str(e)})
+                self._send_error(404,"not found",lang,session)
             except Exception as e:
-                self._send(400,{"error":str(e)})
+                self._exception_error(e,lang,session)
     return H
 
 if __name__=="__main__":
