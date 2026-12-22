@@ -82,6 +82,15 @@ def purchase_unavailable_notice(lang):
             f'{t(lang,"現在は無料の限定テスト運用中のため、クレジットの購入・決済はまだご利用いただけません。料金の表示は将来の制度案内であり、現在お支払いいただくことはありません。テスト参加者には管理者からテスト用クレジットを無償で付与します。","We are currently running a free limited test operation, so credit purchase and payment are not available yet. The prices shown describe the planned system; no payment is requested now. Test participants receive test credits granted free of charge by the administrator.")}'
             f'</p>')
 
+def test_operation_notice(lang):
+    """Free limited test operation terms shown on top / credits pages."""
+    return (f'<section class="card warn"><h2>{t(lang,"無料の限定テスト運用について","About the free limited test operation")}</h2><ul>'
+      f'<li>{t(lang,"現在は無料の限定テスト運用です。本番決済は実施しておらず、テスト期間中は費用が発生しません。","This is currently a free limited test operation. Production payment is not in effect and no fees are charged during the test period.")}</li>'
+      f'<li>{t(lang,"対象は18歳以上、日本国内の利用者です。","Participation is for users aged 18 or older in Japan.")}</li>'
+      f'<li>{t(lang,"検証環境のため、障害等により投稿・登録データが消失する可能性があります。重要な内容は各自でも保存してください。","As this is a test environment, posts and account data may be lost due to failures or other issues. Please keep your own copies of important content.")}</li>'
+      f'<li>{t(lang,"この検証サイト自体は公開状態です。「限定」とは、招待・案内の対象を限定する意味であり、正式運用ではありません。","This test site itself is publicly accessible. \u201cLimited\u201d means invitations and announcements are limited; this is not the official launch.")}</li>'
+      f'</ul></section>')
+
 def deadline_postponed_notice(lang):
     """Shown while review deadlines are postponed until participation
     grows (default). Existing deadline data is kept, not deleted."""
@@ -118,8 +127,24 @@ while(el){{if(el.tagName==='DETAILS')el.open=true;el=el.parentElement;}}}}
 addEventListener('hashchange',openHashTarget);openHashTarget();
 </script></body></html>"""
 
-def research_cards(items,lang):
-    if not items: return f"<div class=card>{t(lang,'該当する研究はまだありません。','No research items yet.')}</div>"
+EMPTY_MESSAGES={
+ "discussing":("議論中の研究はまだありません。","No research is currently under discussion."),
+ "new":("新着の研究はまだありません。","No new research yet."),
+ "active":("活発な議論の研究はまだありません。","No actively discussed research yet."),
+ "review_waiting":("審査待ちの研究はまだありません。","No research is awaiting review yet."),
+ "reviewed":("審査完了した研究はまだありません。議論中の研究は「議論中」からご覧ください。","No research has completed review yet. See \u201cDiscussing\u201d for research under discussion."),
+ "accepted":("採用された研究はまだありません。議論中の研究は「議論中」からご覧ください。","No research has been accepted yet. See \u201cDiscussing\u201d for research under discussion."),
+ "held":("保留中の研究はまだありません。議論中の研究は「議論中」からご覧ください。","No research is on hold yet. See \u201cDiscussing\u201d for research under discussion."),
+ "all":("公開されている研究はまだありません。","No public research yet."),
+}
+def research_cards(items,lang,filter_name="discussing",query=""):
+    if not items:
+        if query:
+            msg=t(lang,f"「{query}」に一致する研究は見つかりませんでした。",f"No research matched \u201c{query}\u201d.")
+        else:
+            ja,en=EMPTY_MESSAGES.get(filter_name,EMPTY_MESSAGES["all"])
+            msg=t(lang,ja,en)
+        return f"<div class=card>{E(msg)}</div>"
     out=[]
     for x in items:
         summary=(x["problem"] or x["body"])[:180]
@@ -151,11 +176,12 @@ def top_page(db,lang,session,filter_name="discussing",query=""):
 <div class=card><h2>② {t(lang,'議論する：クレジット保有','Discuss: credit holders')}</h2><p>{t(lang,'残高1以上で反証・証拠・意見・質問・改善案を投稿できます。投稿では消費しません。','With a balance of 1 or more, post refutations, evidence, opinions, questions, and improvements. Posting costs no credits.')}</p></div>
 <div class=card><h2>③ {t(lang,'研究項目を立てる：1クレジット','Start research: 1 credit')}</h2><p>{t(lang,'1クレジット500円、12クレジット5,000円、有効期限は発行日から160日間。購入額による優遇はありません。','1 credit is JPY 500; 12 credits are JPY 5,000; valid for 160 days from issuance. Purchase amount never brings preferential treatment.')}</p>{purchase_unavailable_notice(lang)}</div>
 </section>
+{test_operation_notice(lang)}
 <form method=get action="/research"><input type=hidden name=lang value={lang}>
 <label>{t(lang,'研究を検索','Search research')}<input name=q value="{E(query)}" placeholder="{t(lang,'キーワード','Keyword')}"></label>
 <button class=btn>{t(lang,'検索','Search')}</button></form>
 <nav class=filters aria-label="filters">{filters}</nav>
-<p class=meta>{t(lang,'題名をタップすると詳細が開きます。','Tap a title to expand its details.')}</p>{research_cards(items,lang)}"""
+<p class=meta>{t(lang,'題名をタップすると詳細が開きます。','Tap a title to expand its details.')}</p>{research_cards(items,lang,filter_name,query)}"""
     return layout(lang,t(lang,"研究トップ","Research"),body,session)
 
 EVAL_LABEL={"new_research":("新規研究に値する投稿","New-research-worthy"),
@@ -630,8 +656,10 @@ def make_handler(db):
 {eval_html(x.get('contribution_evaluations',[]),lang) or '<p class=meta>-</p>'}
 <p class=meta>{t(lang,'関連研究','Related')}: {E(', '.join(r['title'] for r in P.related_research(db,x['id'],3)))}</p>
 <a class=btn href="/research/{x['id']}?lang={lang}">{t(lang,'スレッドを開く','Open thread')}</a></div></details>""")
+                    unreviewed=len(P.list_research(db,"discussing"))
                     self._send(200,layout(lang,t(lang,"研究台帳","Research ledger"),
                         f"<h1>{t(lang,'研究台帳','Research ledger')}</h1><p>{t(lang,'採用されなかった研究も削除せず、将来の研究につながるよう保存・検索できます。','Research that was not accepted is kept and searchable for future work.')}</p>"
+                        f"<p class=card>{t(lang,f'審査未実施（議論中）の研究: {unreviewed}本。これらは審査完了ではありません。',f'Research not yet reviewed (under discussion): {unreviewed}. These have not completed review.')} <a href=\"/research?filter=discussing&lang={lang}\">{t(lang,'議論中の研究を見る','View research under discussion')}</a></p>"
                         +("".join(cards) or f"<div class=card>{t(lang,'審査完了した研究はまだありません。','No reviewed research yet.')}</div>")
                         +f"<p class=meta>{page} / {pages}</p>"
                         +(f'<a class=btn alt href="/ledger?lang={lang}&page={page-1}">{t(lang,"前へ","Previous")}</a>' if page>1 else "")
@@ -662,6 +690,7 @@ def make_handler(db):
                         form=f'<a class=btn href="/register?lang={lang}">{t(lang,"登録して参加する","Register to join")}</a>'
                     body=f"""<section class=card><h1>{t(lang,'クレジット購入','Credits')}</h1>
 {purchase_unavailable_notice(lang)}
+{test_operation_notice(lang)}
 <ul><li>1 credit: ¥500</li><li>12 credits: ¥5,000</li>
 <li>{t(lang,'有効期限：発行日から160日間','Valid for 160 days from issuance')}</li>
 <li>{t(lang,'残高1以上で議論に参加でき、投稿では消費しません','Balance of 1+ enables discussion; posting costs nothing')}</li>
