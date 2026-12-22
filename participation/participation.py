@@ -4,7 +4,7 @@ points, ranking, public ledger. Extends Memory Hub DB with new tables only.
 No production payment: checkout is a test-mode mock until legal/security
 review and human approval. Purchase amount never affects review.
 """
-import hashlib, hmac, json, os, secrets, sqlite3, sys, uuid
+import base64, hashlib, hmac, json, os, secrets, sqlite3, sys, uuid
 from datetime import datetime, timezone, timedelta
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "memory_hub"))
 import memory_hub as mh
@@ -64,6 +64,17 @@ def init(db=mh.DB_DEFAULT):
     CREATE TABLE IF NOT EXISTS credit_allocations(
       id TEXT PRIMARY KEY, lot_id TEXT, participant_id TEXT, proposal_id TEXT,
       amount INTEGER, kind TEXT, ledger_id TEXT, created_at TEXT);
+    CREATE TABLE IF NOT EXISTS external_identities(
+      id TEXT PRIMARY KEY, provider TEXT, provider_user_id TEXT,
+      participant_id TEXT, email TEXT DEFAULT '', created_at TEXT,
+      UNIQUE(provider,provider_user_id));
+    CREATE TABLE IF NOT EXISTS oauth_states(
+      state_hash TEXT PRIMARY KEY, provider TEXT, code_verifier TEXT,
+      nonce TEXT DEFAULT '', link_participant_id TEXT DEFAULT '',
+      expires_at TEXT, created_at TEXT);
+    CREATE TABLE IF NOT EXISTS auth_attempts(
+      id TEXT PRIMARY KEY, kind TEXT, key_hash TEXT, success INTEGER,
+      created_at TEXT);
     CREATE TABLE IF NOT EXISTS contribution_evaluations(
       id TEXT PRIMARY KEY, proposal_id TEXT, post_id TEXT, participant_id TEXT,
       category TEXT, verdict TEXT, points INTEGER DEFAULT 0,
@@ -96,6 +107,7 @@ def init(db=mh.DB_DEFAULT):
     con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_credit_lots_grant "
                 "ON credit_lots(source_type,source_id) WHERE source_type='contribution'")
     con.execute("CREATE INDEX IF NOT EXISTS idx_evals_post ON contribution_evaluations(post_id)")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_auth_attempts ON auth_attempts(kind,key_hash,created_at)")
     _sync_credit_lots(con)
     con.commit(); con.close()
 
@@ -210,14 +222,78 @@ def revoke_credit_lot(db,lot_id,reason):
         con.rollback(); raise
     finally: con.close()
 
-def _hash(pw, salt="exmos"):
-    return hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 100_000).hex()
+# Password hashing: per-user random salt, PBKDF2-HMAC-SHA256.
+# Stored format: pbkdf2_sha256$<iterations>$<salt_b64>$<hash_b64>
+# Legacy format (fixed salt "exmos", 100k iterations, bare hex) is still
+# verified so existing accounts keep working, and is upgraded to the new
+# format on successful login. Existing rows are never deleted.
+PASSWORD_ITERATIONS = 600_000
+_LEGACY_SALT = "exmos"
+_LEGACY_ITERATIONS = 100_000
+
+def _hash(pw, salt=_LEGACY_SALT):
+    """Legacy fixed-salt hash. Kept only to verify pre-migration rows."""
+    return hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(),
+                               _LEGACY_ITERATIONS).hex()
+
+def hash_password(password):
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", (password or "").encode(), salt,
+                                 PASSWORD_ITERATIONS)
+    return "pbkdf2_sha256${}${}${}".format(
+        PASSWORD_ITERATIONS,
+        base64.b64encode(salt).decode(),
+        base64.b64encode(digest).decode())
+
+def verify_password(stored, password):
+    """Return (ok, needs_upgrade)."""
+    stored = stored or ""
+    if stored.startswith("pbkdf2_sha256$"):
+        try:
+            _, iterations, salt_b64, hash_b64 = stored.split("$", 3)
+            iterations = int(iterations)
+            salt = base64.b64decode(salt_b64)
+            expected = base64.b64decode(hash_b64)
+        except Exception:
+            return False, False
+        digest = hashlib.pbkdf2_hmac("sha256", (password or "").encode(),
+                                     salt, iterations)
+        ok = hmac.compare_digest(digest, expected)
+        return ok, ok and iterations < PASSWORD_ITERATIONS
+    # Legacy fixed-salt format.
+    ok = hmac.compare_digest(stored, _hash(password or ""))
+    return ok, ok
+
+def _attempt_key_hash(key):
+    return hashlib.sha256((key or "").strip().lower().encode()).hexdigest()
+
+def record_auth_attempt(db, kind, key, success):
+    init(db); con = mh.connect(db)
+    con.execute("INSERT INTO auth_attempts VALUES (?,?,?,?,?)",
+                (uid(), kind, _attempt_key_hash(key), int(bool(success)), now()))
+    con.commit(); con.close()
+
+def auth_attempt_count(db, kind, key, window_seconds, failures_only=True):
+    init(db); con = mh.connect(db)
+    since = (datetime.now(timezone.utc) -
+             timedelta(seconds=window_seconds)).isoformat()
+    sql = ("SELECT COUNT(*) FROM auth_attempts WHERE kind=? AND key_hash=? "
+           "AND created_at>?")
+    if failures_only:
+        sql += " AND success=0"
+    count = con.execute(sql, (kind, _attempt_key_hash(key), since)).fetchone()[0]
+    con.close(); return count
+
+def rate_limit_exceeded(db, kind, key, limit, window_seconds,
+                        failures_only=True):
+    return auth_attempt_count(db, kind, key, window_seconds,
+                              failures_only) >= limit
 
 def register(db, name, email, password, lang="ja"):
     init(db); con = mh.connect(db); pid = uid()
     try:
         con.execute("INSERT INTO participants VALUES (?,?,?,?,?,?,?)",
-                    (pid, name, email, _hash(password), lang, now(), "active"))
+                    (pid, name, email, hash_password(password), lang, now(), "active"))
         con.commit()
     except sqlite3.IntegrityError:
         con.close(); raise ValueError("email already registered")
@@ -454,12 +530,42 @@ POST_CATEGORIES = {
     "evidence": "証拠・資料", "improvement": "改善案", "question": "質問・検討",
 }
 
-def authenticate(db, email, password):
-    init(db); con=mh.connect(db)
+# Login rate limits: lock out after repeated failures per account or IP.
+LOGIN_ACCOUNT_LIMIT = 5        # failures per account ...
+LOGIN_IP_LIMIT = 20            # failures per IP ...
+LOGIN_WINDOW_SECONDS = 15 * 60  # ... within 15 minutes
+
+def authenticate(db, email, password, ip=""):
+    init(db); email=(email or "").strip()
+    if (rate_limit_exceeded(db, "login_account", email,
+                            LOGIN_ACCOUNT_LIMIT, LOGIN_WINDOW_SECONDS) or
+        (ip and rate_limit_exceeded(db, "login_ip", ip,
+                                    LOGIN_IP_LIMIT, LOGIN_WINDOW_SECONDS))):
+        raise PermissionError("too many login attempts; try again later")
+    con=mh.connect(db)
     row=con.execute("SELECT id,password_hash FROM participants WHERE email=? AND status='active'",
-                    ((email or "").strip(),)).fetchone(); con.close()
-    if not row or not hmac.compare_digest(row[1], _hash(password or "")):
+                    (email,)).fetchone()
+    if not row:
+        con.close()
+        # Spend comparable time to avoid account-enumeration timing leaks.
+        hashlib.pbkdf2_hmac("sha256", (password or "").encode(),
+                            b"exmos-dummy-salt", PASSWORD_ITERATIONS)
+        record_auth_attempt(db, "login_account", email, False)
+        if ip: record_auth_attempt(db, "login_ip", ip, False)
         raise ValueError("invalid email or password")
+    ok, needs_upgrade = verify_password(row[1], password)
+    if not ok:
+        con.close()
+        record_auth_attempt(db, "login_account", email, False)
+        if ip: record_auth_attempt(db, "login_ip", ip, False)
+        raise ValueError("invalid email or password")
+    if needs_upgrade:
+        con.execute("UPDATE participants SET password_hash=? WHERE id=?",
+                    (hash_password(password), row[0]))
+        con.commit()
+    con.close()
+    record_auth_attempt(db, "login_account", email, True)
+    if ip: record_auth_attempt(db, "login_ip", ip, True)
     return row[0]
 
 def _token_hash(token): return hashlib.sha256(token.encode()).hexdigest()
@@ -1025,3 +1131,245 @@ def mypage(db, pid):
             "points":points,"points_total":sum(x["points"] for x in points),
             "ranking":rank,"my_rank":my_rank,
             "notifications":list_notifications(db,pid)}
+
+
+# ---- External account login: Google (OIDC) / GitHub (OAuth 2.0) ----
+# Standard library only. Client credentials come from environment
+# variables; a provider without credentials is simply disabled.
+# Existing email+password login remains available during migration.
+# Accounts are never auto-merged by email: linking an external identity
+# to an existing account requires being logged in and explicitly
+# starting the flow from that session (account-takeover prevention).
+import urllib.parse as _urlparse
+import urllib.request as _urlrequest
+
+OAUTH_PROVIDERS = {
+    "google": {
+        "client_id_env": "EXMOS_GOOGLE_CLIENT_ID",
+        "client_secret_env": "EXMOS_GOOGLE_CLIENT_SECRET",
+        "redirect_uri_env": "EXMOS_GOOGLE_REDIRECT_URI",
+        "default_redirect_uri": "http://127.0.0.1:8767/auth/google/callback",
+        "auth_url": "https://accounts.google.com/o/oauth2/v2/auth",
+        "token_url": "https://oauth2.googleapis.com/token",
+        "scope": "openid email profile",
+    },
+    "github": {
+        "client_id_env": "EXMOS_GITHUB_CLIENT_ID",
+        "client_secret_env": "EXMOS_GITHUB_CLIENT_SECRET",
+        "redirect_uri_env": "EXMOS_GITHUB_REDIRECT_URI",
+        "default_redirect_uri": "http://127.0.0.1:8767/auth/github/callback",
+        "auth_url": "https://github.com/login/oauth/authorize",
+        "token_url": "https://github.com/login/oauth/access_token",
+        "scope": "read:user user:email",
+    },
+}
+
+def oauth_config(provider):
+    cfg = OAUTH_PROVIDERS.get(provider)
+    if not cfg:
+        return None
+    client_id = os.environ.get(cfg["client_id_env"], "")
+    client_secret = os.environ.get(cfg["client_secret_env"], "")
+    if not client_id or not client_secret:
+        return None
+    return {"client_id": client_id, "client_secret": client_secret,
+            "redirect_uri": os.environ.get(cfg["redirect_uri_env"],
+                                           cfg["default_redirect_uri"]),
+            "auth_url": cfg["auth_url"], "token_url": cfg["token_url"],
+            "scope": cfg["scope"]}
+
+def oauth_enabled(provider):
+    return oauth_config(provider) is not None
+
+def begin_oauth(db, provider, link_participant_id=""):
+    """Start authorization-code flow. Returns the provider auth URL.
+    Google uses PKCE (S256) + nonce; both use a random state.
+    link_participant_id is set only when a logged-in user explicitly
+    links an external account to their existing account."""
+    cfg = oauth_config(provider)
+    if not cfg:
+        raise ValueError(f"{provider} login is not configured")
+    init(db)
+    state = secrets.token_urlsafe(32)
+    verifier = secrets.token_urlsafe(64) if provider == "google" else ""
+    nonce = secrets.token_urlsafe(32) if provider == "google" else ""
+    expires = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
+    con = mh.connect(db)
+    con.execute("DELETE FROM oauth_states WHERE expires_at<?", (now(),))
+    con.execute("INSERT INTO oauth_states VALUES (?,?,?,?,?,?,?)",
+                (_token_hash(state), provider, verifier, nonce,
+                 link_participant_id or "", expires, now()))
+    con.commit(); con.close()
+    params = {"client_id": cfg["client_id"],
+              "redirect_uri": cfg["redirect_uri"],
+              "response_type": "code", "scope": cfg["scope"],
+              "state": state}
+    if provider == "google":
+        challenge = base64.urlsafe_b64encode(
+            hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        params.update({"code_challenge": challenge,
+                       "code_challenge_method": "S256", "nonce": nonce})
+    return cfg["auth_url"] + "?" + _urlparse.urlencode(params)
+
+def _oauth_http(method, url, data=None, headers=None):
+    """Default transport. Tests inject a mock instead."""
+    body = None
+    hdrs = {"Accept": "application/json",
+            "User-Agent": "ExMOS-Labs"}
+    if headers:
+        hdrs.update(headers)
+    if data is not None:
+        body = _urlparse.urlencode(data).encode()
+        hdrs.setdefault("Content-Type", "application/x-www-form-urlencoded")
+    req = _urlrequest.Request(url, data=body, headers=hdrs, method=method)
+    with _urlrequest.urlopen(req, timeout=15) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+def _google_identity(cfg, code, verifier, nonce, transport):
+    token = transport("POST", cfg["token_url"], {
+        "code": code, "client_id": cfg["client_id"],
+        "client_secret": cfg["client_secret"],
+        "redirect_uri": cfg["redirect_uri"],
+        "grant_type": "authorization_code",
+        "code_verifier": verifier}, None)
+    id_token = token.get("id_token")
+    if not id_token:
+        raise ValueError("google token response has no id_token")
+    # Validate the ID token with Google's tokeninfo endpoint instead of
+    # trusting an unverified JWT payload.
+    info = transport("GET", "https://oauth2.googleapis.com/tokeninfo?"
+                     + _urlparse.urlencode({"id_token": id_token}), None, None)
+    if info.get("aud") != cfg["client_id"]:
+        raise ValueError("google id_token audience mismatch")
+    if info.get("iss") not in ("accounts.google.com",
+                               "https://accounts.google.com"):
+        raise ValueError("google id_token issuer mismatch")
+    if int(info.get("exp", 0)) <= int(datetime.now(timezone.utc).timestamp()):
+        raise ValueError("google id_token expired")
+    if nonce and info.get("nonce") != nonce:
+        raise ValueError("google id_token nonce mismatch")
+    if not info.get("sub"):
+        raise ValueError("google id_token has no subject")
+    email = info.get("email", "")
+    verified = str(info.get("email_verified", "")).lower() in ("true", "1")
+    return {"provider_user_id": str(info["sub"]),
+            "name": info.get("name") or email or "Google user",
+            "email": email, "email_verified": verified}
+
+def _github_identity(cfg, code, transport):
+    token = transport("POST", cfg["token_url"], {
+        "code": code, "client_id": cfg["client_id"],
+        "client_secret": cfg["client_secret"],
+        "redirect_uri": cfg["redirect_uri"]}, None)
+    access = token.get("access_token")
+    if not access:
+        raise ValueError("github token response has no access_token")
+    auth = {"Authorization": f"Bearer {access}"}
+    user = transport("GET", "https://api.github.com/user", None, auth)
+    if not user.get("id"):
+        raise ValueError("github user response has no id")
+    email = user.get("email") or ""
+    verified = False
+    if not email:
+        try:
+            emails = transport("GET", "https://api.github.com/user/emails",
+                               None, auth)
+            for entry in emails or []:
+                if entry.get("primary") and entry.get("verified"):
+                    email = entry.get("email", ""); verified = True; break
+        except Exception:
+            email = ""
+    else:
+        # A public profile email is not proof of verification; confirm
+        # via the emails endpoint when possible.
+        try:
+            emails = transport("GET", "https://api.github.com/user/emails",
+                               None, auth)
+            verified = any(e.get("email") == email and e.get("verified")
+                           for e in (emails or []))
+        except Exception:
+            verified = False
+    return {"provider_user_id": str(user["id"]),
+            "name": user.get("name") or user.get("login") or "GitHub user",
+            "email": email, "email_verified": verified}
+
+def complete_oauth(db, provider, code, state, transport=None):
+    """Finish the flow and return the participant id.
+    Never auto-merges by email. Linking happens only when the flow was
+    started from a logged-in session (link_participant_id in state)."""
+    cfg = oauth_config(provider)
+    if not cfg:
+        raise ValueError(f"{provider} login is not configured")
+    if not code or not state:
+        raise ValueError("missing code or state")
+    init(db); con = mh.connect(db)
+    row = con.execute(
+        "SELECT provider,code_verifier,nonce,link_participant_id,expires_at "
+        "FROM oauth_states WHERE state_hash=?",
+        (_token_hash(state),)).fetchone()
+    if row:
+        con.execute("DELETE FROM oauth_states WHERE state_hash=?",
+                    (_token_hash(state),))
+        con.commit()
+    con.close()
+    if not row or row[0] != provider or row[4] <= now():
+        raise ValueError("invalid or expired oauth state")
+    _, verifier, nonce, link_pid, _ = row
+    transport = transport or _oauth_http
+    if provider == "google":
+        identity = _google_identity(cfg, code, verifier, nonce, transport)
+    else:
+        identity = _github_identity(cfg, code, transport)
+    con = mh.connect(db)
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        existing = con.execute(
+            "SELECT participant_id FROM external_identities "
+            "WHERE provider=? AND provider_user_id=?",
+            (provider, identity["provider_user_id"])).fetchone()
+        if existing:
+            if link_pid and existing[0] != link_pid:
+                raise ValueError("external account already linked to "
+                                 "another participant")
+            con.commit(); return existing[0]
+        if link_pid:
+            found = con.execute("SELECT id FROM participants WHERE id=? "
+                                "AND status='active'", (link_pid,)).fetchone()
+            if not found:
+                raise ValueError("link target account not found")
+            pid = link_pid
+        else:
+            pid = uid()
+            email = identity["email"] if identity["email_verified"] else ""
+            if email and con.execute(
+                    "SELECT 1 FROM participants WHERE email=?",
+                    (email,)).fetchone():
+                # Same email as an existing account: do NOT merge.
+                # Create a separate account; the owner can link later
+                # while logged in.
+                email = ""
+            if not email:
+                email = (f"{provider}-{identity['provider_user_id']}"
+                         "@oauth.exmos.invalid")
+            con.execute(
+                "INSERT INTO participants VALUES (?,?,?,?,?,?,?)",
+                (pid, identity["name"], email,
+                 hash_password(secrets.token_urlsafe(32)),
+                 "ja", now(), "active"))
+        con.execute("INSERT INTO external_identities VALUES (?,?,?,?,?,?)",
+                    (uid(), provider, identity["provider_user_id"], pid,
+                     identity["email"], now()))
+        con.commit(); return pid
+    except Exception:
+        con.rollback(); raise
+    finally:
+        con.close()
+
+def linked_providers(db, pid):
+    init(db); con = mh.connect(db)
+    rows = con.execute("SELECT provider,email,created_at FROM "
+                       "external_identities WHERE participant_id=? "
+                       "ORDER BY created_at", (pid,)).fetchall()
+    con.close()
+    return [{"provider": r[0], "email": r[1], "created_at": r[2]}
+            for r in rows]

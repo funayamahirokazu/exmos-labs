@@ -4,7 +4,7 @@ Free reading; discussion requires credit balance >=1 (no per-post charge);
 creating research costs 1 credit. Production payment/public launch require
 legal+security review and human approval. No external CDN dependencies.
 """
-import html, json, os, re, secrets, sys
+import hmac, html, json, os, re, secrets, sys
 from email import policy
 from email.parser import BytesParser
 from http.cookies import SimpleCookie
@@ -221,6 +221,15 @@ def make_handler(db):
             self.send_response(code); self.send_header("Content-Type",ctype+"; charset=utf-8")
             self.send_header("Content-Length",str(len(data)))
             self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("X-Frame-Options","DENY")
+            self.send_header("Referrer-Policy","same-origin")
+            self.send_header("Content-Security-Policy",
+                "default-src 'self'; style-src 'unsafe-inline'; "
+                "img-src 'self' data:; frame-ancestors 'none'; "
+                "base-uri 'self'; form-action 'self'")
+            if os.environ.get("EXMOS_COOKIE_SECURE"):
+                self.send_header("Strict-Transport-Security",
+                                 "max-age=31536000; includeSubDomains")
             for k,v in (headers or []): self.send_header(k,v)
             self.end_headers(); self.wfile.write(data)
         def _cookies(self):
@@ -234,8 +243,32 @@ def make_handler(db):
         def _redirect(self,url,headers=None):
             self._send(303,"", "text/html",[("Location",url)]+(headers or []))
         def _check_csrf(self,session,form):
-            if not P.verify_csrf(session,form.get("csrf",[""])[0]):
+            csrf=form.get("csrf",[""])[0] or self.headers.get("X-CSRF-Token","")
+            if not P.verify_csrf(session,csrf):
                 raise PermissionError("CSRF check failed; please log in again")
+        def _client_ip(self):
+            return self.client_address[0] if self.client_address else ""
+        def _admin_gate(self):
+            """Fail-safe admin auth. Returns True if allowed; otherwise
+            sends 503 (not configured) or 401 and returns False."""
+            token=os.environ.get("EXMOS_ADMIN_TOKEN","")
+            if not token:
+                self._send(503,{"error":"admin disabled: "
+                                        "EXMOS_ADMIN_TOKEN is not configured"})
+                return False
+            provided=self.headers.get("Authorization","")
+            if not hmac.compare_digest(provided,f"Bearer {token}"):
+                self._send(401,{"error":"unauthorized"}); return False
+            return True
+        def _require_self(self,session,form):
+            """Session-authenticated operation on one's own account only.
+            Rejects unauthenticated calls and participant_id spoofing."""
+            if not session: raise PermissionError("login required")
+            self._check_csrf(session,form)
+            claimed=form.get("participant_id",[""])[0]
+            if claimed and claimed!=session["id"]:
+                raise PermissionError("cannot operate on another participant")
+            return session["id"]
         def do_GET(self):
             u=urlparse(self.path); q=parse_qs(u.query); lang=lang_of(q,u.path)
             session,_=self._session(); csrf=self._csrf()
@@ -321,9 +354,25 @@ def make_handler(db):
 <p class="card warn">{t(lang,'現在はテスト環境です。実際の課金は行われません。本番決済は法務・セキュリティ確認と承認の後に開始します。','Test environment: no real charge. Production payment starts only after legal/security review and approval.')}</p>{form}</section>"""
                     self._send(200,layout(lang,"Credits",body,session),"text/html")
                 elif u.path=="/login":
+                    buttons=""
+                    if P.oauth_enabled("google"):
+                        buttons+=f'<a class=btn alt href="/auth/google?lang={lang}">{t(lang,"Googleでログイン","Log in with Google")}</a>'
+                    if P.oauth_enabled("github"):
+                        buttons+=f'<a class=btn alt href="/auth/github?lang={lang}">{t(lang,"GitHubでログイン","Log in with GitHub")}</a>'
+                    extra=(f"<p>{buttons}</p>" if buttons else "")+(
+                        f'<p class=warn card>{t(lang,"外部アカウントログインに失敗しました。もう一度お試しください。","External login failed. Please try again.")}</p>'
+                        if q.get("error",[""])[0]=="oauth" else "")
                     self._send(200,simple_form(lang,t(lang,"ログイン","Log in"),"/login",
                       [("email","Email","email"),("password",t(lang,"パスワード","Password"),"password")],
-                      t(lang,"ログイン","Log in"),session),"text/html")
+                      t(lang,"ログイン","Log in"),session,extra),"text/html")
+                elif u.path in ("/auth/google","/auth/github"):
+                    provider=u.path.split("/")[2]
+                    if not P.oauth_enabled(provider):
+                        return self._send(503,{"error":f"{provider} login is not configured"})
+                    # Logged-in users explicitly link the external account.
+                    url=P.begin_oauth(db,provider,
+                                      link_participant_id=session["id"] if session else "")
+                    return self._redirect(url)
                 elif u.path=="/register":
                     self._send(200,simple_form(lang,t(lang,"参加者登録","Register"),"/register",
                       [("name",t(lang,"名前","Name"),"text"),("email","Email","email"),
@@ -370,6 +419,10 @@ def make_handler(db):
 <section class=card><h2>{t(lang,'購入履歴','Purchases')}</h2><pre>{E(json.dumps(m['payments'],ensure_ascii=False,indent=2))}</pre>
 <h2>{t(lang,'クレジット消費・付与履歴','Credit history')}</h2><pre>{E(json.dumps(m['credit_ledger'],ensure_ascii=False,indent=2))}</pre>
 <h2>{t(lang,'ポイント履歴','Point history')}</h2><pre>{E(json.dumps(m['points'],ensure_ascii=False,indent=2))}</pre></section>
+<section class=card><h2>{t(lang,'連携済み外部アカウント','Linked external accounts')}</h2>
+<ul>{''.join(f"<li>{E(x['provider'])}: {E(x['email'])}</li>" for x in P.linked_providers(db,session["id"])) or '<li>-</li>'}</ul>
+{''.join(f'<a class=btn alt href="/auth/{pr}?lang={lang}">{t(lang,pr+"を連携する","Link "+pr)}</a>' for pr in ("google","github") if P.oauth_enabled(pr))}
+<p class=meta>{t(lang,'連携はログイン済み状態での明示操作でのみ行われます。同一メールでも自動統合はしません。','Linking only happens by explicit action while logged in. Accounts are never auto-merged by email.')}</p></section>
 <form method=post action="/logout"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=lang value={lang}>
 <button class=btn>{t(lang,'ログアウト','Log out')}</button></form>"""
                     self._send(200,layout(lang,"My page",body,session),"text/html")
@@ -382,10 +435,20 @@ def make_handler(db):
                            ".gif":"image/gif",".pdf":"application/pdf"}.get(ext,"text/plain")
                     self._send(200,open(path,"rb").read(),ctype,
                                [("Content-Disposition",f'inline; filename="{name}"')])
+                elif u.path in ("/auth/google/callback","/auth/github/callback"):
+                    provider=u.path.split("/")[2]
+                    if not P.oauth_enabled(provider):
+                        return self._send(503,{"error":f"{provider} login is not configured"})
+                    try:
+                        pid=P.complete_oauth(db,provider,
+                                             q.get("code",[""])[0],
+                                             q.get("state",[""])[0])
+                    except Exception:
+                        return self._redirect(f"/login?lang={lang}&error=oauth")
+                    return self._redirect(f"/mypage?lang={lang}",
+                                          self._login_headers(pid))
                 elif u.path=="/admin":
-                    if os.environ.get("EXMOS_ADMIN_TOKEN") and \
-                       self.headers.get("Authorization")!=f"Bearer {os.environ['EXMOS_ADMIN_TOKEN']}":
-                        return self._send(401,{"error":"unauthorized"})
+                    if not self._admin_gate(): return
                     items=P.list_research(db,"all")
                     self._send(200,{"ranking":P.ranking(db),"ledger":P.public_ledger(db),
                         "research":items,"lifecycle":[P.evaluate_lifecycle(db,x["id"]) for x in items],
@@ -428,11 +491,17 @@ def make_handler(db):
             with open(os.path.join(upload_dir,stored),"wb") as f: f.write(attachment["data"])
             return {"name":os.path.basename(attachment["name"]),"type":attachment["type"],
                     "size":attachment["size"],"path":stored}
-        def _login_headers(self,pid):
-            token,csrf=P.create_session(db,pid)
+        def _cookie_headers(self,token,csrf):
             secure="; Secure" if os.environ.get("EXMOS_COOKIE_SECURE") else ""
             return [("Set-Cookie",f"exmos_session={token}; HttpOnly; SameSite=Lax; Path=/{secure}"),
                     ("Set-Cookie",f"exmos_csrf={csrf}; SameSite=Lax; Path=/{secure}")]
+        def _login_headers(self,pid):
+            token,csrf=P.create_session(db,pid)
+            return self._cookie_headers(token,csrf)
+        def _clear_cookie_headers(self):
+            secure="; Secure" if os.environ.get("EXMOS_COOKIE_SECURE") else ""
+            return [("Set-Cookie",f"exmos_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{secure}"),
+                    ("Set-Cookie",f"exmos_csrf=; SameSite=Lax; Path=/; Max-Age=0{secure}")]
         def do_POST(self):
             u=urlparse(self.path); session,token=self._session()
             try:
@@ -440,39 +509,40 @@ def make_handler(db):
                 lang=form.get("lang",["ja"])[0]
                 is_json="application/json" in self.headers.get("Content-Type","")
                 if u.path=="/register":
+                    if P.rate_limit_exceeded(db,"register_ip",self._client_ip(),
+                                             10,3600,failures_only=False):
+                        return self._send(429,{"error":"too many registrations; try again later"})
+                    P.record_auth_attempt(db,"register_ip",self._client_ip(),True)
                     pid=P.register(db,form["name"][0],form["email"][0],form["password"][0],lang)
                     if is_json: return self._send(200,{"participant_id":pid})
                     return self._redirect(f"/credits?lang={lang}",self._login_headers(pid))
                 if u.path=="/login":
-                    pid=P.authenticate(db,form["email"][0],form["password"][0])
+                    pid=P.authenticate(db,form["email"][0],form["password"][0],
+                                       ip=self._client_ip())
                     if is_json:
                         tok,csrf=P.create_session(db,pid)
                         return self._send(200,{"participant_id":pid,"csrf":csrf},
-                                          headers=self._login_headers(pid) if False else
-                                          [("Set-Cookie",f"exmos_session={tok}; HttpOnly; SameSite=Lax; Path=/"),
-                                           ("Set-Cookie",f"exmos_csrf={csrf}; SameSite=Lax; Path=/")])
+                                          headers=self._cookie_headers(tok,csrf))
                     return self._redirect(f"/mypage?lang={lang}",self._login_headers(pid))
                 if u.path=="/logout":
                     if session: self._check_csrf(session,form)
                     P.delete_session(db,token)
                     return self._redirect(f"/?lang={lang}",
-                      [("Set-Cookie","exmos_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"),
-                       ("Set-Cookie","exmos_csrf=; SameSite=Lax; Path=/; Max-Age=0")])
+                                          self._clear_cookie_headers())
                 if u.path=="/checkout-test":
-                    if session and not is_json:
-                        self._check_csrf(session,form); pid=session["id"]
-                    else:
-                        pid=form.get("participant_id",[session["id"] if session else ""])[0]
+                    pid=self._require_self(session,form)
                     result=P.checkout_test(db,pid,int(form["credits"][0]))
                     if is_json: return self._send(200,result)
                     return self._redirect(f"/mypage?lang={lang}")
-                if u.path=="/proposals":  # legacy JSON API
-                    prop=P.submit_proposal(db,form["participant_id"][0],form["title"][0],
+                if u.path=="/proposals":  # legacy JSON API (session required)
+                    pid=self._require_self(session,form)
+                    prop=P.submit_proposal(db,pid,form["title"][0],
                         form["body"][0],form.get("public_consent",["false"])[0].lower() in ("1","true"),
                         form.get("idempotency_key",[""])[0])
                     return self._send(200,{"proposal_id":prop,
-                                           "balance":P.balance(db,form["participant_id"][0])})
-                if u.path=="/review":  # legacy JSON API (thread context included)
+                                           "balance":P.balance(db,pid)})
+                if u.path=="/review":  # admin only
+                    if not self._admin_gate(): return
                     return self._send(200,P.run_review(db,form["proposal_id"][0]))
                 if u.path=="/research/new":
                     if not session: raise PermissionError("login required")
@@ -514,9 +584,7 @@ def make_handler(db):
                     self._check_csrf(session,form); P.mark_notifications_read(db,session["id"])
                     return self._redirect(f"/mypage?lang={lang}")
                 if u.path=="/admin/action":
-                    if os.environ.get("EXMOS_ADMIN_TOKEN") and \
-                       self.headers.get("Authorization")!=f"Bearer {os.environ['EXMOS_ADMIN_TOKEN']}":
-                        return self._send(401,{"error":"unauthorized"})
+                    if not self._admin_gate(): return
                     action=form["action"][0]; prop=form["proposal_id"][0]
                     if action=="extend": result={"discussion_ends_at":P.extend_discussion(db,prop)}
                     elif action=="reopen": result={"discussion_ends_at":P.reopen_research(db,prop)}
@@ -526,7 +594,8 @@ def make_handler(db):
                     return self._send(200,result)
                 self._send(404,{"error":"not found"})
             except PermissionError as e:
-                self._send(403,{"error":str(e)})
+                code=429 if str(e).startswith("too many") else 403
+                self._send(code,{"error":str(e)})
             except Exception as e:
                 self._send(400,{"error":str(e)})
     return H
