@@ -72,6 +72,10 @@ def layout(lang,title,body,session=None):
 <main>{body}<p class="meta">Mission: {t(lang,"現理を見出し、体験を共有し、未来へ継なぐ。","Discover principles, share experience, pass them to the future.")}<br>
 Vision: {t(lang,"知性を発見し、知性を理解し、知性を育て、未来へ継承する。","Discover, understand, nurture, and pass on intelligence.")}</p>
 <p class="meta">{t(lang,"現在はテスト環境です。本番決済と一般公開は法務・セキュリティ確認と承認の後に開始します。","Test environment only. Production payment and public launch follow legal/security review and approval.")}</p>
+<footer><p class="meta"><a href="/terms?lang={lang}">{t(lang,"利用規約","Terms")}</a> ·
+<a href="/privacy?lang={lang}">{t(lang,"プライバシーポリシー","Privacy")}</a> ·
+<a href="/legal?lang={lang}">{t(lang,"特定商取引法に基づく表示","Legal notice")}</a> ·
+<a href="/credits/terms?lang={lang}">{t(lang,"クレジット規約","Credit terms")}</a></p></footer>
 </main></body></html>"""
 
 def research_cards(items,lang):
@@ -167,7 +171,8 @@ def thread_page(db,lang,session,csrf,item,q):
         cats="".join(f'<option value="{k}">{CAT_STYLE[k][0]} {E(CAT_EN[k] if lang=="en" else v)}</option>'
                      for k,v in P.POST_CATEGORIES.items())
         form=f"""<section class=card id=post-form><h2>{t(lang,'議論に参加する','Join the discussion')}</h2>
-<p class=small>{t(lang,'投稿ではクレジットを消費しません。個人情報・機密情報は投稿しないでください。','Posting costs no credits. Do not post personal or confidential information.')}</p>
+<p class=small>{t(lang,'投稿ではクレジットを消費しません。個人情報・機密情報は投稿しないでください。投稿内容は公開され、審査のために外部AIへ送信される場合があります。投稿により、利用規約第7条の利用許諾（審査・台帳掲載・研究利用、採用時のオープンソース公開を含みます）に同意したものとみなします。','Posting costs no credits. Do not post personal or confidential information. Posts are public and may be sent to external AI services for review. By posting you agree to the license in Article 7 of the Terms (review, ledger, research use, and open-source publication if adopted).')}
+ <a href="/terms?lang={lang}">{t(lang,'利用規約','Terms')}</a> · <a href="/privacy?lang={lang}">{t(lang,'プライバシー','Privacy')}</a></p>
 <form method=post enctype="multipart/form-data" action="/research/{item['id']}/posts">
 <input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=lang value={lang}>
 <input type=hidden name=parent_id value="{E(q.get('parent',[''])[0])}">
@@ -205,12 +210,81 @@ def thread_page(db,lang,session,csrf,item,q):
 <ul>{''.join('<li>'+E(m['title'])+' ('+E(m['id'])+')</li>' for m in mem['memories'])}</ul></section>"""
     return layout(lang,item["title"],body,session)
 
-def simple_form(lang,title,action,fields,button,session=None,extra=""):
+def simple_form(lang,title,action,fields,button,session=None,extra="",trailing=""):
     inputs="".join(f'<label>{E(label)}<input name={name} type={typ} required></label>'
                    for name,label,typ in fields)
     return layout(lang,title,f"""<section class=card><h1>{E(title)}</h1>{extra}
-<form method=post action="{action}"><input type=hidden name=lang value={lang}>{inputs}
+<form method=post action="{action}"><input type=hidden name=lang value={lang}>{inputs}{trailing}
 <button class=btn>{E(button)}</button></form></section>""",session)
+
+
+LEGAL_DOCS = {"terms": ("TERMS.md", "利用規約", "Terms of Use"),
+              "privacy": ("PRIVACY.md", "プライバシーポリシー", "Privacy Policy"),
+              "legal": ("TOKUSHOHO.md", "特定商取引法に基づく表示", "Legal Notice"),
+              "credits/terms": ("CREDITS.md", "クレジット規約", "Credit Terms")}
+LEGAL_SUMMARY_EN = {
+ "terms": "Summary: ExMOS Labs is a joint human-AI research platform. Reading is free; discussion requires a credit balance of 1+ (posting is free); starting research costs 1 credit (JPY 500, valid 180 days). Credits are non-transferable and not redeemable. Claims by humans and AI alike are judged by evidence, reproducibility, and falsifiability. No investment, profit-sharing, or research outcome is guaranteed.",
+ "privacy": "Summary: We collect account, posting, review, credit, and technical data to run the platform. Posts may be sent to external AI services (e.g. Google Gemini) for review and may be processed abroad; do not post personal or confidential information. Google/GitHub login data is used for authentication. Cookies are used only for sessions and CSRF protection.",
+ "legal": "Summary: Seller ExMOS Labs (Hirokazu Funayama). Prices include tax: 1 credit JPY 500, 12 credits JPY 5,000, valid 180 days. Credits are granted immediately after payment. Unused purchased credits may be refunded within 14 days. Address and phone number are disclosed without delay upon request by email.",
+ "credits/terms": "Summary: Purchased and granted credits are managed in lots, valid 180 days, non-transferable and not redeemable for cash. Points are separate and cannot be converted to credits. Purchase amount never brings preferential treatment."}
+
+def _md_to_html(md):
+    out, in_list, in_table = [], False, False
+    for line in md.splitlines():
+        line = line.rstrip()
+        if line.startswith("|") and line.endswith("|"):
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            if all(set(c) <= set("-: ") for c in cells):
+                continue
+            if not in_table:
+                out.append("<div class=card><table>"); in_table = True
+            out.append("<tr>" + "".join(f"<td>{E(c)}</td>" for c in cells) + "</tr>")
+            continue
+        if in_table:
+            out.append("</table></div>"); in_table = False
+        if line.startswith("- "):
+            if not in_list:
+                out.append("<ul>"); in_list = True
+            out.append(f"<li>{E(line[2:])}</li>"); continue
+        if in_list:
+            out.append("</ul>"); in_list = False
+        if line.startswith("### "):
+            out.append(f"<h3>{E(line[4:])}</h3>")
+        elif line.startswith("## "):
+            out.append(f"<h2>{E(line[3:])}</h2>")
+        elif line.startswith("# "):
+            out.append(f"<h1>{E(line[2:])}</h1>")
+        elif re.match(r"^\d+\. ", line):
+            out.append(f"<p>{E(line)}</p>")
+        elif line.strip():
+            out.append(f"<p>{E(line)}</p>")
+    if in_list: out.append("</ul>")
+    if in_table: out.append("</table></div>")
+    return "".join(out)
+
+def legal_page(lang, key, session):
+    fname, ja, en = LEGAL_DOCS[key]
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "..", "docs", "legal", fname)
+    try:
+        with open(path, encoding="utf-8") as f:
+            md = f.read()
+    except OSError:
+        md = f"# {ja}\n\n文書を読み込めませんでした。"
+    summary = ""
+    if lang == "en":
+        summary = (f"<section class='card warn'><h2>English summary</h2>"
+                   f"<p>{E(LEGAL_SUMMARY_EN[key])}</p>"
+                   f"<p>The Japanese text below is the authoritative version.</p></section>")
+    body = summary + f"<article class=card>{_md_to_html(md)}</article>"
+    return layout(lang, t(lang, ja, en), body, session)
+
+def consent_checkbox(lang, name="agree_terms"):
+    return (f'<label><input type=checkbox name={name} value=1 required style="width:auto"> '
+            f'{t(lang,"利用規約・プライバシーポリシー・クレジット規約に同意します","I agree to the Terms, Privacy Policy, and Credit Terms")} '
+            f'(<a href="/terms?lang={lang}" target="_blank">{t(lang,"利用規約","Terms")}</a> / '
+            f'<a href="/privacy?lang={lang}" target="_blank">{t(lang,"プライバシー","Privacy")}</a> / '
+            f'<a href="/credits/terms?lang={lang}" target="_blank">{t(lang,"クレジット規約","Credit Terms")}</a>)</label><br>')
 
 def make_handler(db):
     upload_dir=os.environ.get("EXMOS_UPLOAD_DIR") or os.path.join(os.path.dirname(os.path.abspath(db)),"uploads")
@@ -274,7 +348,31 @@ def make_handler(db):
             u=urlparse(self.path); q=parse_qs(u.query); lang=lang_of(q,u.path)
             session,_=self._session(); csrf=self._csrf()
             try:
-                if u.path in ("/","/ja","/en","/research"):
+                if session and u.path in ("/mypage","/research/new","/credits") \
+                        and not P.has_current_consent(db,session["id"]):
+                    return self._redirect(f"/consent?lang={lang}")
+                if u.path in ("/terms","/privacy","/legal","/credits/terms"):
+                    self._send(200,legal_page(lang,u.path[1:],session),"text/html")
+                elif u.path=="/consent":
+                    if not session: return self._redirect(f"/login?lang={lang}")
+                    body=f"""<section class=card><h1>{t(lang,'規約への同意','Consent to terms')}</h1>
+<p>{t(lang,'本サービスの利用には、利用規約・プライバシーポリシー・クレジット規約への同意が必要です。投稿内容が審査のために外部AIへ送信される場合があることも含みます。','Using this service requires agreeing to the Terms, Privacy Policy, and Credit Terms, including that posts may be sent to external AI services for review.')}</p>
+<form method=post action="/consent"><input type=hidden name=csrf value="{E(csrf)}">
+<input type=hidden name=lang value={lang}>{consent_checkbox(lang)}
+<button class=btn>{t(lang,'同意して続ける','Agree and continue')}</button></form></section>"""
+                    self._send(200,layout(lang,"Consent",body,session),"text/html")
+                elif u.path=="/password/forgot":
+                    body=f"""<section class=card><h1>{t(lang,'パスワード再設定','Password reset')}</h1>
+<p>{t(lang,'現在メール送信は未接続のため、管理者が発行する再設定トークンで再設定します。運営者へ連絡し、受け取ったトークンを次の画面で入力してください。','Email delivery is not connected yet. An administrator issues a reset token; please contact the operator and enter the token on the next screen.')}</p>
+<a class=btn href="/password/reset?lang={lang}">{t(lang,'トークンで再設定する','Reset with token')}</a></section>"""
+                    self._send(200,layout(lang,"Password reset",body,session),"text/html")
+                elif u.path=="/password/reset":
+                    self._send(200,simple_form(lang,t(lang,"パスワード再設定","Password reset"),
+                      "/password/reset",
+                      [("token",t(lang,"再設定トークン","Reset token"),"text"),
+                       ("password",t(lang,"新しいパスワード（8文字以上）","New password (8+ chars)"),"password")],
+                      t(lang,"再設定する","Reset"),session),"text/html")
+                elif u.path in ("/","/ja","/en","/research"):
                     self._send(200,top_page(db,lang,session,q.get("filter",["discussing"])[0],
                                             q.get("q",[""])[0]),"text/html")
                 elif u.path=="/research/new":
@@ -341,6 +439,10 @@ def make_handler(db):
                         form=f"""<form method=post action="/checkout-test"><input type=hidden name=csrf value="{E(csrf)}">
 <input type=hidden name=lang value={lang}><label>{t(lang,'購入数量','Pack')}<select name=credits>
 <option value=1>1 credit — ¥500</option><option value=12>12 credits — ¥5,000</option></select></label>
+<p class=small>{t(lang,'価格は税込、有効期限は購入から180日、未使用分は購入後14日以内に限り返金可（実費控除の場合あり）。譲渡・換金はできません。','Tax included; valid 180 days; unused credits refundable within 14 days (fees may be deducted). Non-transferable, not redeemable.')}
+ <a href="/legal?lang={lang}">{t(lang,'特定商取引法に基づく表示','Legal notice')}</a> ·
+ <a href="/credits/terms?lang={lang}">{t(lang,'クレジット規約','Credit Terms')}</a></p>
+{consent_checkbox(lang,"agree_purchase")}
 <button class=btn>{t(lang,'テスト購入する','Test purchase')}</button></form>"""
                     else:
                         form=f'<a class=btn href="/register?lang={lang}">{t(lang,"登録して参加する","Register to join")}</a>'
@@ -365,7 +467,8 @@ def make_handler(db):
                         if q.get("error",[""])[0]=="oauth" else "")
                     self._send(200,simple_form(lang,t(lang,"ログイン","Log in"),"/login",
                       [("email","Email","email"),("password",t(lang,"パスワード","Password"),"password")],
-                      t(lang,"ログイン","Log in"),session,extra),"text/html")
+                      t(lang,"ログイン","Log in"),session,extra+
+                      f'<p><a href="/password/forgot?lang={lang}">{t(lang,"パスワードを忘れた場合","Forgot password")}</a></p>'),"text/html")
                 elif u.path in ("/auth/google","/auth/github"):
                     provider=u.path.split("/")[2]
                     if not P.oauth_enabled(provider):
@@ -379,7 +482,9 @@ def make_handler(db):
                       [("name",t(lang,"名前","Name"),"text"),("email","Email","email"),
                        ("password",t(lang,"パスワード","Password"),"password")],
                       t(lang,"登録する","Register"),session,
-                      f"<p>{t(lang,'閲覧だけなら登録は不要です。議論・研究作成には登録とクレジットが必要です。','Registration is not needed to read. Discussion and creating research require an account and credits.')}</p>"),"text/html")
+                      f"<p>{t(lang,'閲覧だけなら登録は不要です。議論・研究作成には登録とクレジットが必要です。','Registration is not needed to read. Discussion and creating research require an account and credits.')}</p>"
+                      f"<p class=small>{t(lang,'登録には規約への同意が必要です。','Registration requires consent to the terms.')}</p>",
+                      trailing=consent_checkbox(lang)),"text/html")
                 elif u.path=="/mypage":
                     if not session: return self._redirect(f"/login?lang={lang}")
                     m=P.mypage(db,session["id"])
@@ -487,6 +592,18 @@ def make_handler(db):
             ext=os.path.splitext(attachment["name"])[1].lower()
             if ext not in (".png",".jpg",".jpeg",".gif",".pdf",".txt",".md"):
                 raise ValueError("attachment type not allowed")
+            data=attachment["data"]
+            magic={".png":(b"\x89PNG\r\n\x1a\n",),".jpg":(b"\xff\xd8\xff",),
+                   ".jpeg":(b"\xff\xd8\xff",),".gif":(b"GIF87a",b"GIF89a"),
+                   ".pdf":(b"%PDF-",)}
+            if ext in magic and not any(data.startswith(m) for m in magic[ext]):
+                raise ValueError("attachment content does not match its type")
+            if ext in (".txt",".md"):
+                try: data.decode("utf-8")
+                except UnicodeDecodeError:
+                    raise ValueError("text attachment must be UTF-8")
+                if b"\x00" in data:
+                    raise ValueError("text attachment must not contain NUL")
             os.makedirs(upload_dir,exist_ok=True)
             stored=secrets.token_hex(12)+ext
             with open(os.path.join(upload_dir,stored),"wb") as f: f.write(attachment["data"])
@@ -509,12 +626,30 @@ def make_handler(db):
                 raw=self._read_body(); form,attachment=self._parse_form(raw)
                 lang=form.get("lang",["ja"])[0]
                 is_json="application/json" in self.headers.get("Content-Type","")
+                if u.path=="/consent":
+                    if not session: raise PermissionError("login required")
+                    self._check_csrf(session,form)
+                    if form.get("agree_terms",[""])[0]!="1":
+                        raise ValueError("consent required")
+                    P.record_consent(db,session["id"],context="consent_page")
+                    return self._redirect(f"/mypage?lang={lang}")
+                if u.path=="/password/reset":
+                    P.reset_password(db,form.get("token",[""])[0],
+                                     form.get("password",[""])[0])
+                    return self._redirect(f"/login?lang={lang}")
+                if u.path=="/admin/password-reset":
+                    if not self._admin_gate(): return
+                    return self._send(200,P.issue_password_reset(
+                        db,form["email"][0]))
                 if u.path=="/register":
+                    if form.get("agree_terms",[""])[0]!="1":
+                        raise ValueError("consent to terms is required")
                     if P.rate_limit_exceeded(db,"register_ip",self._client_ip(),
                                              10,3600,failures_only=False):
                         return self._send(429,{"error":"too many registrations; try again later"})
                     P.record_auth_attempt(db,"register_ip",self._client_ip(),True)
                     pid=P.register(db,form["name"][0],form["email"][0],form["password"][0],lang)
+                    P.record_consent(db,pid,context="register")
                     if is_json: return self._send(200,{"participant_id":pid})
                     return self._redirect(f"/credits?lang={lang}",self._login_headers(pid))
                 if u.path=="/login":
@@ -532,11 +667,17 @@ def make_handler(db):
                                           self._clear_cookie_headers())
                 if u.path=="/checkout-test":
                     pid=self._require_self(session,form)
+                    if form.get("agree_purchase",[""])[0]!="1":
+                        raise ValueError("consent to credit terms is required")
+                    P.record_consent(db,pid,["terms","privacy","credits"],
+                                     context="purchase")
                     result=P.checkout_test(db,pid,int(form["credits"][0]))
                     if is_json: return self._send(200,result)
                     return self._redirect(f"/mypage?lang={lang}")
                 if u.path=="/proposals":  # legacy JSON API (session required)
                     pid=self._require_self(session,form)
+                    if not P.has_current_consent(db,pid):
+                        raise PermissionError("consent to current terms required")
                     prop=P.submit_proposal(db,pid,form["title"][0],
                         form["body"][0],form.get("public_consent",["false"])[0].lower() in ("1","true"),
                         form.get("idempotency_key",[""])[0])
@@ -548,6 +689,8 @@ def make_handler(db):
                 if u.path=="/research/new":
                     if not session: raise PermissionError("login required")
                     self._check_csrf(session,form)
+                    if not P.has_current_consent(db,session["id"]):
+                        return self._redirect(f"/consent?lang={lang}")
                     if form.get("confirm",[""])[0]!="1": raise ValueError("confirmation required")
                     prop=P.create_research(db,session["id"],form["title"][0],public_consent=True,
                         problem=form.get("problem",[""])[0],hypothesis=form.get("hypothesis",[""])[0],
@@ -566,6 +709,8 @@ def make_handler(db):
                 if m:
                     if not session: raise PermissionError("login required")
                     self._check_csrf(session,form)
+                    if not P.has_current_consent(db,session["id"]):
+                        return self._redirect(f"/consent?lang={lang}")
                     att=self._save_attachment(attachment)
                     post=P.add_post(db,session["id"],m.group(1),form["category"][0],form["body"][0],
                         parent_id=form.get("parent_id",[""])[0],

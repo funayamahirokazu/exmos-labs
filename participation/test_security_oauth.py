@@ -196,7 +196,7 @@ class TestHttpSecurity(unittest.TestCase):
     def login_cookie(self, email="u@example.com"):
         self.req("POST", "/register",
                  urlencode({"name": "U", "email": email, "password": "pw",
-                            "lang": "ja"}),
+                            "lang": "ja", "agree_terms": "1"}),
                  {"Content-Type": "application/x-www-form-urlencoded"})
         con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         con.request("POST", "/login",
@@ -232,7 +232,7 @@ class TestHttpSecurity(unittest.TestCase):
         self.assertEqual(P.balance(self.db, other), 0)
         status, _, body = self.req(
             "POST", "/checkout-test",
-            json.dumps({"credits": 1, "csrf": csrf}),
+            json.dumps({"credits": 1, "csrf": csrf, "agree_purchase": "1"}),
             {"Content-Type": "application/json", "Cookie": cookie})
         self.assertEqual(status, 200)
         self.assertEqual(P.balance(self.db, pid), 1)

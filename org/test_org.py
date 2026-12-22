@@ -2,6 +2,7 @@ import os, sys, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import llm_adapter as la
 import orchestrator as orch
+import backup as bk
 
 class TestLlmAdapter(unittest.TestCase):
     def test_fallback_without_key(self):
@@ -24,6 +25,17 @@ class TestCriticVerify(unittest.TestCase):
         ok, _ = orch.critic_verify("rnd", {"ok": True, "artifact": "/nonexistent",
                                            "source": "", "confidence": None})
         self.assertFalse(ok)
+
+class TestBackupEncryption(unittest.TestCase):
+    def test_roundtrip_and_tamper_detection(self):
+        blob=bk.encrypt_bytes(b"hello exmos\n"*100,"correct horse")
+        self.assertNotIn(b"hello exmos",blob)
+        self.assertEqual(bk.decrypt_bytes(blob,"correct horse"),b"hello exmos\n"*100)
+        with self.assertRaises(ValueError):
+            bk.decrypt_bytes(blob,"wrong")
+        tampered=blob[:-1]+bytes([blob[-1]^1])
+        with self.assertRaises(ValueError):
+            bk.decrypt_bytes(tampered,"correct horse")
 
 if __name__ == "__main__":
     unittest.main()

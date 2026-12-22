@@ -102,7 +102,7 @@ class TestHttpE2E(unittest.TestCase):
         self.assertIn("evidence, reproducibility, and falsifiability",body)
         # register (form) -> cookies
         status,headers,_=self.req("POST","/register",
-            urlencode({"name":"参加者","email":"u@example.com","password":"pw","lang":"ja"}),
+            urlencode({"name":"参加者","email":"u@example.com","password":"pw","lang":"ja","agree_terms":"1"}),
             {"Content-Type":"application/x-www-form-urlencoded"})
         self.assertEqual(status,303)
         # http.client collapses duplicate Set-Cookie; login via JSON to get both from body/headers
@@ -120,7 +120,7 @@ class TestHttpE2E(unittest.TestCase):
         csrf=[c.split(";")[0].split("=",1)[1] for c in cookies if c.startswith("exmos_csrf=")][0]
         # test purchase via form
         status,_,_=self.req("POST","/checkout-test",
-            urlencode({"csrf":csrf,"credits":"12","lang":"ja"}),
+            urlencode({"csrf":csrf,"credits":"12","lang":"ja","agree_purchase":"1"}),
             {"Content-Type":"application/x-www-form-urlencoded","Cookie":cookie})
         self.assertEqual(status,303)
         # create research twice with same idempotency key -> one charge

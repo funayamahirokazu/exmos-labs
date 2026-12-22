@@ -10,6 +10,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import memory_hub as mh
 
 PRICES = {1: 500, 12: 5000}  # credits -> JPY
+# Legal documents (docs/legal/*.md). Bump the version when a document
+# changes; users are then asked to consent again on next login.
+LEGAL_VERSIONS = {"terms": "1.0", "privacy": "1.0",
+                  "tokushoho": "1.0", "credits": "1.0"}
 REVIEW_ITEMS = ["独創性", "実装可能性", "市場価値", "AI性能", "ExMOS適合性", "現理性"]
 POINTS_ACCEPTED = 10
 
@@ -81,6 +85,12 @@ def init(db=mh.DB_DEFAULT):
       credit_granted INTEGER DEFAULT 0, rationale TEXT, reviewers TEXT,
       review_batch_id TEXT, created_at TEXT,
       UNIQUE(post_id,category,review_batch_id));
+    CREATE TABLE IF NOT EXISTS consent_records(
+      id TEXT PRIMARY KEY, participant_id TEXT, document TEXT,
+      version TEXT, context TEXT, agreed_at TEXT);
+    CREATE TABLE IF NOT EXISTS password_resets(
+      token_hash TEXT PRIMARY KEY, participant_id TEXT,
+      expires_at TEXT, used_at TEXT DEFAULT '', created_at TEXT);
     """)
     # Additive migrations only; existing rows/data are preserved.
     cols={r[1] for r in con.execute("PRAGMA table_info(proposals)")}
@@ -1373,3 +1383,78 @@ def linked_providers(db, pid):
     con.close()
     return [{"provider": r[0], "email": r[1], "created_at": r[2]}
             for r in rows]
+
+# ---- Legal consent records ----
+def record_consent(db, pid, documents=None, context=""):
+    """Record consent to the current version of each legal document.
+    Append-only; re-consent after a version bump adds new rows."""
+    documents = documents or list(LEGAL_VERSIONS)
+    init(db); con = mh.connect(db)
+    for doc in documents:
+        if doc not in LEGAL_VERSIONS:
+            con.close(); raise ValueError(f"unknown legal document: {doc}")
+        con.execute("INSERT INTO consent_records VALUES (?,?,?,?,?,?)",
+                    (uid(), pid, doc, LEGAL_VERSIONS[doc], context, now()))
+    con.commit(); con.close()
+    return consent_status(db, pid)
+
+def consent_status(db, pid):
+    """{document: {"version": agreed version or None, "current": bool}}"""
+    init(db); con = mh.connect(db); out = {}
+    for doc, version in LEGAL_VERSIONS.items():
+        row = con.execute(
+            "SELECT version,agreed_at FROM consent_records "
+            "WHERE participant_id=? AND document=? "
+            "ORDER BY agreed_at DESC LIMIT 1", (pid, doc)).fetchone()
+        out[doc] = {"agreed_version": row[0] if row else None,
+                    "agreed_at": row[1] if row else None,
+                    "current_version": version,
+                    "current": bool(row) and row[0] == version}
+    con.close(); return out
+
+def has_current_consent(db, pid):
+    return all(v["current"] for v in consent_status(db, pid).values())
+
+# ---- Password reset (admin-issued token) ----
+# Email delivery is not connected yet, so reset tokens are issued by an
+# administrator (admin token required at the HTTP layer) and handed to
+# the user out of band. Tokens are single-use, hashed at rest, and
+# expire in 1 hour. This is a test-environment limitation, recorded in
+# docs/LEGAL_SECURITY_REVIEW_2026-12-22.md.
+def issue_password_reset(db, email):
+    init(db); con = mh.connect(db)
+    row = con.execute("SELECT id FROM participants WHERE email=? "
+                      "AND status='active'", (email,)).fetchone()
+    if not row:
+        con.close(); raise ValueError("participant not found")
+    token = secrets.token_urlsafe(32)
+    expires = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    con.execute("INSERT INTO password_resets VALUES (?,?,?,?,?)",
+                (_token_hash(token), row[0], expires, "", now()))
+    con.commit(); con.close()
+    return {"token": token, "expires_at": expires}
+
+def reset_password(db, token, new_password):
+    if not token or not new_password:
+        raise ValueError("token and new password required")
+    if len(new_password) < 8:
+        raise ValueError("password must be at least 8 characters")
+    init(db); con = mh.connect(db)
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        row = con.execute(
+            "SELECT participant_id,expires_at,used_at FROM password_resets "
+            "WHERE token_hash=?", (_token_hash(token),)).fetchone()
+        if not row or row[2] or row[1] <= now():
+            raise ValueError("invalid or expired reset token")
+        con.execute("UPDATE participants SET password_hash=? WHERE id=?",
+                    (hash_password(new_password), row[0]))
+        con.execute("UPDATE password_resets SET used_at=? WHERE token_hash=?",
+                    (now(), _token_hash(token)))
+        # Invalidate existing sessions after a reset.
+        con.execute("DELETE FROM sessions WHERE participant_id=?", (row[0],))
+        con.commit(); return row[0]
+    except Exception:
+        con.rollback(); raise
+    finally:
+        con.close()
