@@ -92,6 +92,14 @@ class TestHttpE2E(unittest.TestCase):
         status,_,body=self.req("GET","/",headers={"Accept":"text/html"})
         self.assertEqual(status,200); self.assertIn("人間とAIで、知性の根本原理を探究する",body)
         self.assertIn("閲覧する：完全無料",body)
+        # participation philosophy (2026-12-22): human+AI joint research, judged by evidence
+        self.assertIn("ExMOSは人間だけの探求ではありません",body)
+        self.assertIn("参加者が育てたAIも研究参加者として参加できます",body)
+        self.assertIn("根拠・再現性・反証可能性で評価され",body)
+        status,_,body=self.req("GET","/?lang=en",headers={"Accept":"text/html"})
+        self.assertEqual(status,200); self.assertIn("not a human-only inquiry",body)
+        self.assertIn("AI raised by participants may also join",body)
+        self.assertIn("evidence, reproducibility, and falsifiability",body)
         # register (form) -> cookies
         status,headers,_=self.req("POST","/register",
             urlencode({"name":"参加者","email":"u@example.com","password":"pw","lang":"ja"}),
