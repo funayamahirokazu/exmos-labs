@@ -64,6 +64,13 @@ def seed_initial_research(db, seed_dir=SEED_DIR):
     con = mh.connect(db)
     created_threads, created_posts = [], []
     try:
+        # Bulk existence checks (3 queries) instead of one SELECT per
+        # thread/post: startup on the remote DB must stay fast.
+        _existing=P._batch(con,[
+            ("SELECT id FROM proposals WHERE id LIKE 'seed-%'",()),
+            ("SELECT id FROM discussion_posts WHERE id LIKE 'seed-post-%'",())])
+        existing_threads={r[0] for r in _existing[0]}
+        existing_posts={r[0] for r in _existing[1]}
         con.execute("BEGIN IMMEDIATE")
         con.execute(
             "INSERT OR IGNORE INTO participants(id,name,email,password_hash,lang,created_at,status)"
@@ -72,9 +79,7 @@ def seed_initial_research(db, seed_dir=SEED_DIR):
              "seed@exmos.invalid", "", "ja", SEED_CREATED_AT, "system"))
         for t in threads:
             prop_id = "seed-" + t["key"]
-            exists = con.execute("SELECT 1 FROM proposals WHERE id=?",
-                                 (prop_id,)).fetchone()
-            if not exists:
+            if prop_id not in existing_threads:
                 con.execute(
                     """INSERT INTO proposals(id,participant_id,title,body,public_consent,
                       status,reflected,re_review_used,created_at,problem,hypothesis,
@@ -94,8 +99,7 @@ def seed_initial_research(db, seed_dir=SEED_DIR):
                     posts.append((f"seed-post-{t['key']}-{exp_id.lower()}",
                                   "evidence", experiment_post_body(exp)))
             for post_id, category, body in posts:
-                if con.execute("SELECT 1 FROM discussion_posts WHERE id=?",
-                               (post_id,)).fetchone():
+                if post_id in existing_posts:
                     continue
                 con.execute(
                     """INSERT INTO discussion_posts(id,proposal_id,participant_id,
@@ -119,18 +123,20 @@ def seed_initial_research(db, seed_dir=SEED_DIR):
     linked = []
     con = mh.connect(db)
     try:
+        _existing=P._batch(con,[
+            ("SELECT id FROM memories",()),
+            ("SELECT proposal_id,memory_id FROM research_memory_links "
+             "WHERE kind='related_experiment'",())])
+        existing_memories={r[0] for r in _existing[0]}
+        existing_links={(r[0],r[1]) for r in _existing[1]}
         for t in threads:
             prop_id = "seed-" + t["key"]
             for exp_id in t.get("related_experiments", []):
                 exp = exp_by_id.get(exp_id) or {}
                 for mid in exp.get("memory_ids", []):
-                    if not con.execute("SELECT 1 FROM memories WHERE id=?",
-                                       (mid,)).fetchone():
+                    if mid not in existing_memories:
                         continue
-                    if con.execute(
-                            "SELECT 1 FROM research_memory_links"
-                            " WHERE proposal_id=? AND memory_id=? AND kind=?",
-                            (prop_id, mid, "related_experiment")).fetchone():
+                    if (prop_id, mid) in existing_links:
                         continue
                     con.execute("INSERT INTO research_memory_links VALUES (?,?,?,?,?)",
                                 (P.uid(), prop_id, mid, "related_experiment", P.now()))

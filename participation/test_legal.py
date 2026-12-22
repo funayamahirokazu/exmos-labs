@@ -272,7 +272,7 @@ class TestPurchaseConfirm(LegalBase):
                        "決済完了後ただちにクレジットを発行", "支払方法・支払時期",
                        "期限を過ぎたクレジットは失効", "本サービス内でのみ利用できます", "発行日から160日間",
                        "利用者都合による返金は原則受け付けません", "二重決済",
-                       "テスト環境です。実際の課金は行われません",
+                       "テスト環境のため、決済と一般公開は利用できません。実際の課金は行われません",
                        'action="/checkout-test"', "agree_purchase"):
             self.assertIn(needle, body)
         self.assertEqual(P.balance(self.db, pid), 0)

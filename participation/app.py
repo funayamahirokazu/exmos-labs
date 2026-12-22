@@ -102,7 +102,7 @@ def layout(lang,title,body,session=None):
 <a href="?lang={other}">{'English' if other=='en' else '日本語'}</a></header>
 <main>{body}<p class="meta">Mission: {t(lang,"現理を見出し、体験を共有し、未来へ継なぐ。","Discover principles, share experience, pass them to the future.")}<br>
 Vision: {t(lang,"知性を発見し、知性を理解し、知性を育て、未来へ継承する。","Discover, understand, nurture, and pass on intelligence.")}</p>
-<p class="meta">{t(lang,"現在はテスト環境です。本番決済と一般公開は法務・セキュリティ確認と承認の後に開始します。","Test environment only. Production payment and public launch follow legal/security review and approval.")}</p>
+<p class="meta">{t(lang,"テスト環境のため、決済と一般公開は利用できません。","Test environment: payment and public launch are not available.")}</p>
 <footer><p class="meta"><a href="/terms?lang={lang}">{t(lang,"利用規約","Terms")}</a> ·
 <a href="/privacy?lang={lang}">{t(lang,"プライバシーポリシー","Privacy")}</a> ·
 <a href="/legal?lang={lang}">{t(lang,"特定商取引法に基づく表示","Legal notice")}</a> ·
@@ -370,7 +370,7 @@ def purchase_confirm_page(lang,session,csrf,credits):
     disabled="" if purchase_enabled() else " disabled"
     body=f"""<section class=card><h1>{t(lang,'購入内容の最終確認','Confirm your purchase')}</h1>
 {purchase_unavailable_notice(lang)}
-<p class="card warn">{t(lang,'現在はテスト環境です。実際の課金は行われません。本番決済は法務・セキュリティ確認と承認の後に開始します。','Test environment: no real charge will be made. Production payment starts only after legal/security review and approval.')}</p>
+<p class="card warn">{t(lang,'テスト環境のため、決済と一般公開は利用できません。実際の課金は行われません。','Test environment: payment and public launch are not available. No real charge will be made.')}</p>
 <table>
 <tr><th>{t(lang,'購入数量','Quantity')}</th><td>{credits} credit{'s' if credits!=1 else ''}</td></tr>
 <tr><th>{t(lang,'価格（税込総額）','Price (total, tax included)')}</th><td>¥{price:,}</td></tr>
@@ -560,7 +560,7 @@ def make_handler(db):
 <li>{t(lang,'議論で新規研究に値する投稿が採択されると1クレジットが付与され、次の研究の立ち上げに使えます（自動作成はされません）','A post adopted as new-research-worthy grants 1 credit for starting your next research item (no automatic creation)')}</li>
 <li>{t(lang,'有効な反証・信頼できる証拠は各1〜3ポイント（クレジットとは別管理）','Valid refutations and reliable evidence earn 1-3 points each, managed separately from credits')}</li>
 <li>{t(lang,'購入額・保有数で発言力・審査・採用確率は変わりません','Purchase amount and balance never affect voice, review, or acceptance')}</li></ul>
-<p class="card warn">{t(lang,'現在はテスト環境です。実際の課金は行われません。本番決済は法務・セキュリティ確認と承認の後に開始します。','Test environment: no real charge. Production payment starts only after legal/security review and approval.')}</p>{form}</section>"""
+<p class="card warn">{t(lang,'テスト環境のため、決済と一般公開は利用できません。実際の課金は行われません。','Test environment: payment and public launch are not available. No real charge.')}</p>{form}</section>"""
                     self._send(200,layout(lang,"Credits",body,session),"text/html")
                 elif u.path=="/login":
                     buttons=""

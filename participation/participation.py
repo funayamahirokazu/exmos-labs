@@ -4,7 +4,7 @@ points, ranking, public ledger. Extends Memory Hub DB with new tables only.
 No production payment: checkout is a test-mode mock until legal/security
 review and human approval. Purchase amount never affects review.
 """
-import base64, hashlib, hmac, json, os, secrets, sqlite3, sys, uuid
+import base64, copy, hashlib, hmac, json, os, secrets, sqlite3, sys, threading, time, uuid
 from datetime import datetime, timezone, timedelta
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "memory_hub"))
@@ -42,7 +42,30 @@ POINTS_ACCEPTED = 10
 def now(): return datetime.now(timezone.utc).isoformat()
 def uid(): return uuid.uuid4().hex[:12]
 
+_init_done = False
+_init_lock = threading.Lock()
+
 def init(db=mh.DB_DEFAULT):
+    # Remote DB: run schema/migration/sync once per process (it is
+    # dozens of round trips). Local SQLite stays unconditional.
+    global _init_done
+    if mh._turso_mode(db):
+        with _init_lock:
+            if _init_done:
+                return
+            _init_once(db)
+            _init_done = True
+            return
+    _init_once(db)
+
+def _batch(con, statements):
+    """Execute many statements; one round trip on the remote DB."""
+    if hasattr(con, "pipeline"):
+        return con.pipeline(statements)
+    return [con.execute(sql, params) for sql, params in statements]
+
+
+def _init_once(db=mh.DB_DEFAULT):
     mh.init_db(db); con = mh.connect(db)
     con.executescript("""
     CREATE TABLE IF NOT EXISTS participants(
@@ -119,7 +142,16 @@ def init(db=mh.DB_DEFAULT):
       created_at TEXT);
     """)
     # Additive migrations only; existing rows/data are preserved.
-    cols={r[1] for r in con.execute("PRAGMA table_info(proposals)")}
+    # All PRAGMAs in one round trip, then all DDL in one round trip.
+    pragmas=_batch(con,[(f"PRAGMA table_info({t})",()) for t in
+                        ("proposals","points_ledger","payments",
+                         "discussion_posts","participants")])
+    cols={r[1] for r in pragmas[0]}
+    pcols={r[1] for r in pragmas[1]}
+    paycols={r[1] for r in pragmas[2]}
+    postcols={r[1] for r in pragmas[3]}
+    partcols={r[1] for r in pragmas[4]}
+    ddl=[]
     for col,decl in [("problem","TEXT DEFAULT ''"),("hypothesis","TEXT DEFAULT ''"),
                      ("grounds","TEXT DEFAULT ''"),("goal","TEXT DEFAULT ''"),
                      ("verification_request","TEXT DEFAULT ''"),
@@ -132,33 +164,31 @@ def init(db=mh.DB_DEFAULT):
                      ("origin_post_id","TEXT DEFAULT ''"),
                      ("re_review_reason","TEXT DEFAULT ''")]:
         if col not in cols:
-            con.execute(f"ALTER TABLE proposals ADD COLUMN {col} {decl}")
-    con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_proposals_idempotency "
-                "ON proposals(participant_id,idempotency_key) WHERE idempotency_key<>''")
-    con.execute("CREATE INDEX IF NOT EXISTS idx_posts_proposal ON discussion_posts(proposal_id,created_at)")
-    pcols={r[1] for r in con.execute("PRAGMA table_info(points_ledger)")}
+            ddl.append((f"ALTER TABLE proposals ADD COLUMN {col} {decl}",()))
+    ddl.append(("CREATE UNIQUE INDEX IF NOT EXISTS idx_proposals_idempotency "
+                "ON proposals(participant_id,idempotency_key) WHERE idempotency_key<>''",()))
+    ddl.append(("CREATE INDEX IF NOT EXISTS idx_posts_proposal ON discussion_posts(proposal_id,created_at)",()))
     for col,decl in [("post_id","TEXT DEFAULT ''"),("category","TEXT DEFAULT ''"),
                      ("evaluation_id","TEXT DEFAULT ''")]:
         if col not in pcols:
-            con.execute(f"ALTER TABLE points_ledger ADD COLUMN {col} {decl}")
-    con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_credit_lots_grant "
-                "ON credit_lots(source_type,source_id) WHERE source_type='contribution'")
-    con.execute("CREATE INDEX IF NOT EXISTS idx_evals_post ON contribution_evaluations(post_id)")
-    con.execute("CREATE INDEX IF NOT EXISTS idx_auth_attempts ON auth_attempts(kind,key_hash,created_at)")
-    paycols={r[1] for r in con.execute("PRAGMA table_info(payments)")}
+            ddl.append((f"ALTER TABLE points_ledger ADD COLUMN {col} {decl}",()))
+    ddl.append(("CREATE UNIQUE INDEX IF NOT EXISTS idx_credit_lots_grant "
+                "ON credit_lots(source_type,source_id) WHERE source_type='contribution'",()))
+    ddl.append(("CREATE INDEX IF NOT EXISTS idx_evals_post ON contribution_evaluations(post_id)",()))
+    ddl.append(("CREATE INDEX IF NOT EXISTS idx_auth_attempts ON auth_attempts(kind,key_hash,created_at)",()))
     for col,decl in [("payment_intent","TEXT DEFAULT ''"),
                      ("charge_id","TEXT DEFAULT ''"),
                      ("refunded_amount","INTEGER DEFAULT 0"),
                      ("refund_revoked_credits","INTEGER DEFAULT 0")]:
         if col not in paycols:
-            con.execute(f"ALTER TABLE payments ADD COLUMN {col} {decl}")
-    postcols={r[1] for r in con.execute("PRAGMA table_info(discussion_posts)")}
+            ddl.append((f"ALTER TABLE payments ADD COLUMN {col} {decl}",()))
     for col in ("ai_model","ai_conditions","verification_status"):
         if col not in postcols:
-            con.execute(f"ALTER TABLE discussion_posts ADD COLUMN {col} TEXT DEFAULT ''")
-    partcols={r[1] for r in con.execute("PRAGMA table_info(participants)")}
+            ddl.append((f"ALTER TABLE discussion_posts ADD COLUMN {col} TEXT DEFAULT ''",()))
     if "warning" not in partcols:
-        con.execute("ALTER TABLE participants ADD COLUMN warning TEXT DEFAULT ''")
+        ddl.append(("ALTER TABLE participants ADD COLUMN warning TEXT DEFAULT ''",()))
+    if ddl:
+        _batch(con,ddl)
     _sync_credit_lots(con)
     con.commit(); con.close()
 
@@ -172,21 +202,24 @@ def _lot_kind(reason):
 def _sync_credit_lots(con):
     """Mirror positive ledger entries into lots and allocate legacy
     consumption FIFO by expiry. Idempotent; never deletes existing data."""
-    for lid,pid,delta,reason,expires,created in con.execute(
-            "SELECT id,participant_id,delta,reason,expires_at,created_at "
-            "FROM credit_ledger WHERE delta>0"):
-        if con.execute("SELECT 1 FROM credit_lots WHERE ledger_id=?",(lid,)).fetchone():
+    _sync_rows=_batch(con,[
+        ("SELECT ledger_id FROM credit_lots WHERE ledger_id IS NOT NULL",()),
+        ("SELECT id,participant_id,delta,reason,expires_at,created_at "
+         "FROM credit_ledger WHERE delta>0",()),
+        ("SELECT ledger_id FROM credit_allocations WHERE ledger_id<>''",()),
+        ("SELECT id,participant_id,delta,reason,created_at FROM credit_ledger "
+         "WHERE delta<0 ORDER BY created_at",())])
+    existing_lots={r[0] for r in _sync_rows[0]}
+    for lid,pid,delta,reason,expires,created in _sync_rows[1]:
+        if lid in existing_lots:
             continue
         kind=_lot_kind(reason)
         source_id=reason.split(":",1)[1] if reason and ":" in reason else lid
         con.execute("INSERT OR IGNORE INTO credit_lots VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                     (uid(),pid,kind,delta,expires or "9999-12-31",kind,source_id,
                      lid,0,"",created))
-    allocated={r[0] for r in con.execute(
-        "SELECT ledger_id FROM credit_allocations WHERE ledger_id<>''")}
-    for lid,pid,delta,reason,created in con.execute(
-            "SELECT id,participant_id,delta,reason,created_at FROM credit_ledger "
-            "WHERE delta<0 ORDER BY created_at"):
+    allocated={r[0] for r in _sync_rows[2]}
+    for lid,pid,delta,reason,created in _sync_rows[3]:
         if lid in allocated: continue
         need=-delta
         prop=reason.split(":",1)[1] if reason and reason.startswith("proposal:") else ""
@@ -386,15 +419,16 @@ def register(db, name, email, password, lang="ja"):
 
 def _balance_con(con, pid, at=None):
     """Expiry-aware balance from credit lots (purchase/contribution/legacy).
-    Consumption is allocated to earliest-expiring lots first."""
+    One aggregate query for this participant only."""
     at = at or now()
-    total=0
-    for lot_id,amount,expires,revoked in con.execute(
-            "SELECT id,amount,expires_at,revoked_amount FROM credit_lots "
-            "WHERE participant_id=?",(pid,)):
-        if expires and expires>at:
-            total+=_lot_remaining(con,lot_id,amount,revoked)
-    return total
+    row=con.execute(
+        """SELECT COALESCE(SUM(MAX(0, l.amount-COALESCE(l.revoked_amount,0)
+              -COALESCE(a.used,0))),0)
+           FROM credit_lots l
+           LEFT JOIN (SELECT lot_id,SUM(amount) used FROM credit_allocations
+                      GROUP BY lot_id) a ON a.lot_id=l.id
+           WHERE l.participant_id=? AND l.expires_at>?""",(pid,at)).fetchone()
+    return row[0] or 0
 
 def balance(db, pid):
     init(db); con = mh.connect(db)
@@ -588,46 +622,112 @@ def request_re_review(db, prop_id, reason, pid=None):
                 (reason, now(), prop_id))
     con.commit(); con.close(); return True
 
-def ranking(db):
+def _ranking_uncached(db):
     init(db); con = mh.connect(db)
-    rows = con.execute("""SELECT p.id,p.name FROM participants p""").fetchall()
-    out=[]
-    for pid,name in rows:
-        legacy=con.execute("SELECT COALESCE(SUM(points),0),COUNT(DISTINCT proposal_id) "
-                           "FROM points_ledger WHERE participant_id=? AND reason='accepted'",
-                           (pid,)).fetchone()
-        new=con.execute("SELECT COALESCE(SUM(points),0) FROM points_ledger "
-                        "WHERE participant_id=? AND reason<>'accepted'",(pid,)).fetchone()[0]
-        adopted=con.execute("SELECT COUNT(*) FROM contribution_evaluations "
-                            "WHERE participant_id=? AND verdict='accepted'",(pid,)).fetchone()[0]
-        out.append({"participant_id":pid,"name":name,"points":legacy[0]+new,
-                    "legacy_points":legacy[0],"new_points":new,
-                    "accepted":legacy[1]+adopted,"adopted_contributions":adopted})
+    rows = con.execute("""
+      SELECT p.id,p.name,
+        COALESCE((SELECT SUM(points) FROM points_ledger
+                  WHERE participant_id=p.id AND reason='accepted'),0),
+        COALESCE((SELECT COUNT(DISTINCT proposal_id) FROM points_ledger
+                  WHERE participant_id=p.id AND reason='accepted'),0),
+        COALESCE((SELECT SUM(points) FROM points_ledger
+                  WHERE participant_id=p.id AND reason<>'accepted'),0),
+        COALESCE((SELECT COUNT(*) FROM contribution_evaluations
+                  WHERE participant_id=p.id AND verdict='accepted'),0)
+      FROM participants p""").fetchall()
     con.close()
-    out.sort(key=lambda x:(-x["points"],x["name"]))
+    out=[{"participant_id":r[0],"name":r[1],"points":r[2]+r[4],
+          "legacy_points":r[2],"new_points":r[4],
+          "accepted":r[3]+r[5],"adopted_contributions":r[5]} for r in rows]
+    out.sort(key=lambda x:(-x["points"],x["name"] or ""))
     return out
 
-def public_ledger(db):
+# ---- Read cache validated by a lightweight meta check ----
+# Per Funayama's design note (2026-12-22): do not reload all data on
+# every page. Fetch only counts/latest-update timestamps first; if
+# unchanged, serve the cached list. Account data is always fetched
+# per-participant only (session_participant/participant/balance).
+# Enabled for the remote DB (or EXMOS_READ_CACHE=1); local tests keep
+# always-fresh behaviour. A short TTL also bounds staleness if a
+# change somehow misses the meta signature; writes in this process
+# change counts/timestamps, so the next read revalidates and reloads.
+_CACHE={}
+_CACHE_LOCK=threading.Lock()
+_CACHE_TTL=30.0
+
+def _cache_enabled(db):
+    return mh._turso_mode(db) or os.environ.get("EXMOS_READ_CACHE")=="1"
+
+def _meta_signature(db):
+    init(db); con=mh.connect(db)
+    row=con.execute("""
+      SELECT (SELECT COUNT(*)||':'||COALESCE(MAX(updated_at),'') FROM proposals),
+             (SELECT COUNT(*)||':'||COALESCE(MAX(updated_at),'') FROM discussion_posts),
+             (SELECT COUNT(*) FROM participants),
+             (SELECT COUNT(*)||':'||COALESCE(MAX(created_at),'') FROM points_ledger),
+             (SELECT COUNT(*)||':'||COALESCE(MAX(created_at),'') FROM contribution_evaluations),
+             (SELECT COUNT(*)||':'||COALESCE(MAX(created_at),'') FROM reviews),
+             (SELECT COUNT(*)||':'||COALESCE(MAX(created_at),'') FROM post_edits)
+    """).fetchone()
+    con.close()
+    return tuple(row)
+
+def _cached(db,key,loader):
+    if not _cache_enabled(db):
+        return loader()
+    sig=_meta_signature(db)
+    now_t=time.time()
+    with _CACHE_LOCK:
+        hit=_CACHE.get((db,key))
+        if hit and hit[0]==sig and now_t-hit[1]<_CACHE_TTL:
+            return copy.deepcopy(hit[2])
+    value=loader()
+    with _CACHE_LOCK:
+        _CACHE[(db,key)]=(sig,now_t,copy.deepcopy(value))
+    return value
+
+def invalidate_cache():
+    with _CACHE_LOCK:
+        _CACHE.clear()
+
+
+def ranking(db):
+    return _cached(db,"ranking",lambda:_ranking_uncached(db))
+
+def _public_ledger_uncached(db):
     init(db); con = mh.connect(db)
     rows = con.execute("""SELECT pr.id,pr.title,pr.body,pr.status,pr.reflected,p.name,
         pr.created_at,pr.problem,pr.hypothesis,pr.grounds,pr.goal,pr.verification_request
         FROM proposals pr JOIN participants p ON p.id=pr.participant_id
         WHERE pr.public_consent=1 ORDER BY pr.created_at""").fetchall()
-    out=[]
-    for r in rows:
-        reviews=[{"reviewer":x[0],"scores":json.loads(x[1] or "{}"),"verdict":x[2],
-                  "rationale":x[3],"created_at":x[4],"author_type":"ai"}
-                 for x in con.execute("SELECT reviewer,scores,verdict,rationale,created_at "
-                                      "FROM reviews WHERE proposal_id=? ORDER BY created_at",(r[0],))]
-        posts=list_posts(db,r[0],con=con)
-        out.append({"id":r[0],"title":r[1],"body":r[2],"status":r[3],
-                    "reflected":bool(r[4]),"participant":r[5],"created_at":r[6],
-                    "problem":r[7],"hypothesis":r[8],"grounds":r[9],"goal":r[10],
-                    "verification_request":r[11],"reviews":reviews,"posts":posts,
-                    "important_posts":[x for x in posts if x["important"] or
-                                       x["category"] in ("refutation","evidence")],
-                    "contribution_evaluations":list_contribution_evaluations(db,r[0],con=con)})
-    con.close(); return out
+    ids=[r[0] for r in rows]
+    reviews_by={i:[] for i in ids}
+    if ids:
+        ph=",".join("?"*len(ids))
+        for x in con.execute(
+                "SELECT proposal_id,reviewer,scores,verdict,rationale,created_at "
+                f"FROM reviews WHERE proposal_id IN ({ph}) ORDER BY created_at",ids):
+            reviews_by[x[0]].append(
+                {"reviewer":x[1],"scores":json.loads(x[2] or "{}"),"verdict":x[3],
+                 "rationale":x[4],"created_at":x[5],"author_type":"ai"})
+    posts_by=_posts_for(db,ids,con)
+    evals_by={i:[] for i in ids}
+    for e in list_contribution_evaluations(db,con=con):
+        if e["proposal_id"] in evals_by:
+            evals_by[e["proposal_id"]].append(e)
+    con.close()
+    return [{"id":r[0],"title":r[1],"body":r[2],"status":r[3],
+             "reflected":bool(r[4]),"participant":r[5],"created_at":r[6],
+             "problem":r[7],"hypothesis":r[8],"grounds":r[9],"goal":r[10],
+             "verification_request":r[11],"reviews":reviews_by[r[0]],
+             "posts":posts_by.get(r[0],[]),
+             "important_posts":[x for x in posts_by.get(r[0],[])
+                                if x["important"] or
+                                x["category"] in ("refutation","evidence")],
+             "contribution_evaluations":evals_by[r[0]]} for r in rows]
+
+def public_ledger(db):
+    return _cached(db,"ledger",lambda:_public_ledger_uncached(db))
 
 # ---- Research platform: sessions, listing, discussion ----
 POST_CATEGORIES = {
@@ -689,10 +789,11 @@ def session_participant(db, token):
     row=con.execute("""SELECT p.id,p.name,p.email,p.lang,s.csrf_hash FROM sessions s
       JOIN participants p ON p.id=s.participant_id
       WHERE s.token_hash=? AND s.expires_at>? AND p.status='active'""",
-      (_token_hash(token),now())).fetchone(); con.close()
-    if not row: return None
+      (_token_hash(token),now())).fetchone()
+    if not row: con.close(); return None
+    bal=_balance_con(con,row[0]); con.close()
     return {"id":row[0],"name":row[1],"email":row[2],"lang":row[3],
-            "csrf_hash":row[4],"balance":balance(db,row[0])}
+            "csrf_hash":row[4],"balance":bal}
 
 def verify_csrf(session, csrf):
     return bool(session and csrf and hmac.compare_digest(session["csrf_hash"],_token_hash(csrf)))
@@ -706,15 +807,17 @@ def delete_session(db, token):
 def participant(db, pid):
     init(db); con=mh.connect(db)
     row=con.execute("SELECT id,name,email,lang,status,warning FROM participants WHERE id=?",(pid,)).fetchone()
-    con.close()
-    return None if not row else {"id":row[0],"name":row[1],"email":row[2],"lang":row[3],
-                                 "status":row[4],"warning":row[5] or "",
-                                 "balance":balance(db,pid)}
+    if not row: con.close(); return None
+    bal=_balance_con(con,pid); con.close()
+    return {"id":row[0],"name":row[1],"email":row[2],"lang":row[3],
+            "status":row[4],"warning":row[5] or "","balance":bal}
 
-def _research_dict(con,r):
-    post_count,participants,last=con.execute(
-      "SELECT COUNT(*),COUNT(DISTINCT participant_id),MAX(created_at) FROM discussion_posts WHERE proposal_id=?",
-      (r[0],)).fetchone()
+def _research_dict(con,r,stats=None):
+    if stats is None:
+        stats=con.execute(
+          "SELECT COUNT(*),COUNT(DISTINCT participant_id),MAX(created_at) FROM discussion_posts WHERE proposal_id=?",
+          (r[0],)).fetchone()
+    post_count,participants,last=stats
     return {"id":r[0],"participant_id":r[1],"title":r[2],"body":r[3],
       "public_consent":bool(r[4]),"status":r[5],"reflected":bool(r[6]),
       "created_at":r[7],"problem":r[8] or "","hypothesis":r[9] or "",
@@ -728,10 +831,18 @@ _RESEARCH_SELECT="""SELECT pr.id,pr.participant_id,pr.title,pr.body,pr.public_co
  pr.verification_request,pr.discussion_ends_at,pr.updated_at,p.name,pr.review_reason,pr.origin_proposal_id,pr.origin_post_id,pr.re_review_used,COALESCE(pr.re_review_reason,'')
  FROM proposals pr JOIN participants p ON p.id=pr.participant_id"""
 
-def list_research(db, filter_name="discussing"):
+def _list_research_uncached(db, filter_name="discussing"):
     init(db); con=mh.connect(db)
-    rows=con.execute(_RESEARCH_SELECT+" WHERE pr.public_consent=1").fetchall()
-    items=[_research_dict(con,r) for r in rows]; con.close()
+    rows=con.execute(_RESEARCH_SELECT.replace(
+        " FROM proposals",",st.c,st.pc,st.last FROM proposals",1)+"""
+      LEFT JOIN (SELECT proposal_id,COUNT(*) c,
+                        COUNT(DISTINCT participant_id) pc,
+                        MAX(created_at) last
+                 FROM discussion_posts GROUP BY proposal_id) st
+        ON st.proposal_id=pr.id
+      WHERE pr.public_consent=1""").fetchall()
+    items=[_research_dict(con,r[:21],(r[21] or 0,r[22] or 0,r[23]))
+           for r in rows]; con.close()
     f=filter_name or "discussing"
     if f=="discussing": items=[x for x in items if x["status"]=="submitted"]
     elif f=="review_waiting": items=[x for x in items if x["status"]=="submitted"]
@@ -745,6 +856,10 @@ def list_research(db, filter_name="discussing"):
     else:
         items.sort(key=lambda x:x["last_activity"],reverse=True)
     return items
+
+def list_research(db, filter_name="discussing"):
+    return _cached(db,f"research:{filter_name}",
+                   lambda:_list_research_uncached(db,filter_name))
 
 def get_research(db, prop_id, include_private=False):
     init(db); con=mh.connect(db)
@@ -760,30 +875,50 @@ def get_research(db, prop_id, include_private=False):
     item["contribution_evaluations"]=list_contribution_evaluations(db,prop_id,con=con)
     con.close(); return item
 
-def list_posts(db, prop_id, con=None):
-    own=con is None
-    if own: init(db); con=mh.connect(db)
-    rows=con.execute("""SELECT d.id,d.proposal_id,d.participant_id,d.author_type,
+_POST_SELECT="""SELECT d.id,d.proposal_id,d.participant_id,d.author_type,
       COALESCE(p.name,d.author_label,''),d.category,d.body,d.parent_id,d.quote_post_id,
       d.evidence_url,d.attachment_name,d.attachment_type,d.attachment_size,
       d.attachment_path,d.important,d.created_at,d.updated_at,
       COALESCE(d.ai_model,''),COALESCE(d.ai_conditions,''),COALESCE(d.verification_status,'')
-      FROM discussion_posts d LEFT JOIN participants p ON p.id=d.participant_id
-      WHERE d.proposal_id=? ORDER BY d.created_at,d.id""",(prop_id,)).fetchall()
-    posts=[]
+      FROM discussion_posts d LEFT JOIN participants p ON p.id=d.participant_id"""
+
+def _post_dict(r,edits):
+    return {"id":r[0],"proposal_id":r[1],"participant_id":r[2],
+      "author_type":r[3],"author":r[4],"category":r[5],
+      "category_label":POST_CATEGORIES.get(r[5],r[5]),"body":r[6],
+      "parent_id":r[7] or "","quote_post_id":r[8] or "","evidence_url":r[9] or "",
+      "attachment_name":r[10] or "","attachment_type":r[11] or "",
+      "attachment_size":r[12] or 0,"attachment_path":r[13] or "",
+      "important":bool(r[14]),"created_at":r[15],"updated_at":r[16],
+      "ai_model":r[17],"ai_conditions":r[18],"verification_status":r[19],
+      "edits":edits}
+
+def _posts_for(db, prop_ids, con):
+    """Posts (with edits) for many proposals in 2 queries total."""
+    out={i:[] for i in prop_ids}
+    if not prop_ids: return out
+    ph=",".join("?"*len(prop_ids))
+    rows=con.execute(_POST_SELECT+
+        f" WHERE d.proposal_id IN ({ph}) ORDER BY d.created_at,d.id",
+        list(prop_ids)).fetchall()
+    edits_by={}
+    if rows:
+        ph2=",".join("?"*len(rows))
+        for e in con.execute(
+                "SELECT post_id,editor_id,old_body,new_body,created_at "
+                f"FROM post_edits WHERE post_id IN ({ph2}) ORDER BY created_at",
+                [r[0] for r in rows]):
+            edits_by.setdefault(e[0],[]).append(
+                {"editor_id":e[1],"old_body":e[2],"new_body":e[3],
+                 "created_at":e[4]})
     for r in rows:
-        edits=[{"editor_id":e[0],"old_body":e[1],"new_body":e[2],"created_at":e[3]}
-               for e in con.execute("SELECT editor_id,old_body,new_body,created_at FROM post_edits "
-                                    "WHERE post_id=? ORDER BY created_at",(r[0],))]
-        posts.append({"id":r[0],"proposal_id":r[1],"participant_id":r[2],
-          "author_type":r[3],"author":r[4],"category":r[5],
-          "category_label":POST_CATEGORIES.get(r[5],r[5]),"body":r[6],
-          "parent_id":r[7] or "","quote_post_id":r[8] or "","evidence_url":r[9] or "",
-          "attachment_name":r[10] or "","attachment_type":r[11] or "",
-          "attachment_size":r[12] or 0,"attachment_path":r[13] or "",
-          "important":bool(r[14]),"created_at":r[15],"updated_at":r[16],
-          "ai_model":r[17],"ai_conditions":r[18],"verification_status":r[19],
-          "edits":edits})
+        out[r[1]].append(_post_dict(r,edits_by.get(r[0],[])))
+    return out
+
+def list_posts(db, prop_id, con=None):
+    own=con is None
+    if own: init(db); con=mh.connect(db)
+    posts=_posts_for(db,[prop_id],con)[prop_id]
     if own: con.close()
     return posts
 
@@ -1530,17 +1665,18 @@ def record_consent(db, pid, documents=None, context="",
 
 def consent_status(db, pid):
     """{document: {"version": agreed version or None, "current": bool}}"""
-    init(db); con = mh.connect(db); out = {}
-    for doc, version in LEGAL_VERSIONS.items():
-        row = con.execute(
-            "SELECT version,agreed_at FROM consent_records "
-            "WHERE participant_id=? AND document=? "
-            "ORDER BY agreed_at DESC LIMIT 1", (pid, doc)).fetchone()
-        out[doc] = {"agreed_version": row[0] if row else None,
-                    "agreed_at": row[1] if row else None,
-                    "current_version": version,
-                    "current": bool(row) and row[0] == version}
-    con.close(); return out
+    init(db); con = mh.connect(db)
+    latest={}
+    for doc,version,agreed in con.execute(
+            "SELECT document,version,agreed_at FROM consent_records "
+            "WHERE participant_id=? ORDER BY agreed_at",(pid,)):
+        latest[doc]=(version,agreed)  # ascending: last wins
+    con.close()
+    return {doc:{"agreed_version":latest.get(doc,(None,None))[0],
+                 "agreed_at":latest.get(doc,(None,None))[1],
+                 "current_version":version,
+                 "current":latest.get(doc,(None,))[0]==version}
+            for doc,version in LEGAL_VERSIONS.items()}
 
 def has_current_consent(db, pid):
     return all(v["current"] for v in consent_status(db, pid).values())

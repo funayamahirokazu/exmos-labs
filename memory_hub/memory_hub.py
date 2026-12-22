@@ -7,7 +7,7 @@ Experience-memory store shared by humans and AI agents.
 - Links between memories, tasks for the CEO agent, human-approval queue
 - CLI + HTTP REST API + tiny web UI. No external dependencies.
 """
-import argparse, json, os, sqlite3, sys, uuid
+import argparse, json, os, sqlite3, sys, threading, uuid
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -35,14 +35,37 @@ def connect(db=DB_DEFAULT):
         import turso_http
     if turso_http.configured() and db in (DB_DEFAULT, os.environ.get("EXMOS_DB")):
         con = turso_http.Connection()
-        con.execute("PRAGMA foreign_keys=ON")
+        con.queue_prefix("PRAGMA foreign_keys=ON")  # same round trip
         return con
     con = sqlite3.connect(db)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
     return con
 
+_init_done = set()
+_init_lock = threading.Lock()
+
+def _turso_mode(db):
+    try:
+        from . import turso_http
+    except ImportError:
+        import turso_http
+    return turso_http.configured() and db in (DB_DEFAULT, os.environ.get("EXMOS_DB"))
+
 def init_db(db=DB_DEFAULT):
+    # Remote DB: schema init is many round trips, so run it once per
+    # process instead of on every function call. Local SQLite init is
+    # cheap and stays unconditional (tests use fresh temp files).
+    if _turso_mode(db):
+        with _init_lock:
+            if "memory_hub" in _init_done:
+                return db
+            _init_db_once(db)
+            _init_done.add("memory_hub")
+            return db
+    return _init_db_once(db)
+
+def _init_db_once(db=DB_DEFAULT):
     con = connect(db)
     con.executescript("""
     CREATE TABLE IF NOT EXISTS memories(

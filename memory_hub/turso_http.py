@@ -15,7 +15,7 @@ sent in the same pipeline), commit()/rollback() close it. Explicit
 BEGIN IMMEDIATE in application code is passed through. The baton keeps
 the server-side connection (and transaction) across round trips.
 """
-import base64, json, os, re, sqlite3, urllib.error, urllib.request
+import base64, http.client, json, os, re, sqlite3, threading, urllib.error, urllib.parse, urllib.request
 
 _WRITE_RE = re.compile(
     r"^\s*(INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\b", re.I)
@@ -98,6 +98,53 @@ class Cursor:
         return iter(self.fetchall())
 
 
+_local = threading.local()
+
+def _pooled_post(base, token, payload, timeout):
+    """POST via a thread-local keep-alive HTTPS connection.
+
+    Falls back to urllib when a proxy is configured (urllib honours
+    proxy env vars; http.client does not). One retry on a stale
+    pooled connection.
+    """
+    if os.environ.get("https_proxy") or os.environ.get("HTTPS_PROXY"):
+        req = urllib.request.Request(
+            base + "/v2/pipeline", data=json.dumps(payload).encode(),
+            headers={"Authorization": f"Bearer {token}",
+                     "Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            raise sqlite3.OperationalError(
+                f"Turso HTTP {e.code}: {e.read()[:200]!r}") from e
+        except urllib.error.URLError as e:
+            raise sqlite3.OperationalError(f"Turso unreachable: {e}") from e
+    host = urllib.parse.urlparse(base).netloc
+    body = json.dumps(payload).encode()
+    headers = {"Authorization": f"Bearer {token}",
+               "Content-Type": "application/json"}
+    for attempt in (1, 2):
+        conn = getattr(_local, "conn", None)
+        if conn is None or getattr(_local, "host", None) != host:
+            conn = http.client.HTTPSConnection(host, timeout=timeout)
+            _local.conn, _local.host = conn, host
+        try:
+            conn.request("POST", "/v2/pipeline", body, headers)
+            resp = conn.getresponse()
+            data = resp.read()
+            if resp.status >= 400:
+                raise sqlite3.OperationalError(
+                    f"Turso HTTP {resp.status}: {data[:200]!r}")
+            return json.loads(data)
+        except (http.client.HTTPException, OSError) as e:
+            try: conn.close()
+            except Exception: pass
+            _local.conn = None
+            if attempt == 2:
+                raise sqlite3.OperationalError(f"Turso unreachable: {e}") from e
+
+
 class Connection:
     def __init__(self, url=None, token=None, transport=None, timeout=30):
         raw = url or os.environ.get("EXMOS_TURSO_DATABASE_URL", "")
@@ -109,24 +156,17 @@ class Connection:
         self._transport = transport or self._http_transport
         self._baton = None
         self._in_txn = False
+        self._prefix = []  # statements batched into the first pipeline
         self.row_factory = None  # accepted for sqlite3 compatibility
 
     # -- transport -----------------------------------------------------
     def _http_transport(self, payload):
-        req = urllib.request.Request(
-            self.base + "/v2/pipeline",
-            data=json.dumps(payload).encode(),
-            headers={"Authorization": f"Bearer {self.token}",
-                     "Content-Type": "application/json"},
-            method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                return json.loads(resp.read())
-        except urllib.error.HTTPError as e:
-            raise sqlite3.OperationalError(
-                f"Turso HTTP {e.code}: {e.read()[:200]!r}") from e
-        except urllib.error.URLError as e:
-            raise sqlite3.OperationalError(f"Turso unreachable: {e}") from e
+        return _pooled_post(self.base, self.token, payload, self.timeout)
+
+    def queue_prefix(self, sql, params=()):
+        """Run sql in the same pipeline as the next statement (no extra
+        round trip). Used for PRAGMA foreign_keys=ON at connect time."""
+        self._prefix.append((sql, params))
 
     def _pipeline(self, statements):
         """statements: list of (sql, params). Returns list of results."""
@@ -141,6 +181,13 @@ class Connection:
                 else:
                     stmt["args"] = [_encode(v) for v in params]
             requests.append({"type": "execute", "stmt": stmt})
+        if self._prefix:
+            prefix, self._prefix = self._prefix, []
+            pre = [{"type": "execute", "stmt": {"sql": q}} for q, _ in prefix]
+            requests = pre + requests
+            self._prefix_count = len(pre)
+        else:
+            self._prefix_count = 0
         payload = {"requests": requests}
         if self._baton:
             payload["baton"] = self._baton
@@ -155,6 +202,20 @@ class Connection:
                     raise sqlite3.IntegrityError(msg)
                 raise sqlite3.OperationalError(msg)
             out.append(item["response"]["result"])
+        return out[self._prefix_count:]
+
+    def pipeline(self, statements):
+        """Many statements in ONE round trip; returns list of Cursors."""
+        results = self._pipeline(list(statements))
+        out = []
+        for result in results:
+            cols = [c["name"] for c in result.get("cols", [])]
+            rows = [[_decode(cell) for cell in row]
+                    for row in result.get("rows", [])]
+            lastrowid = result.get("last_insert_rowid")
+            out.append(Cursor(cols, rows,
+                              result.get("affected_row_count", -1),
+                              int(lastrowid) if lastrowid is not None else None))
         return out
 
     # -- DB-API subset --------------------------------------------------
@@ -193,14 +254,19 @@ class Connection:
                 buf = ""
         if buf.strip():
             statements.append(buf.strip())
-        # DDL in one pipeline; sqlite3 executescript commits implicitly.
+        # Whole script in ONE pipeline round trip (was: one per
+        # statement). sqlite3 executescript commits implicitly.
         if self._in_txn:
             self.commit()
-        cur = None
-        for sql in statements:
-            cur = self.execute(sql)
-        self.commit()
-        return cur
+        if not statements:
+            return None
+        results = self._pipeline(
+            [("BEGIN", ())] + [(q, ()) for q in statements] + [("COMMIT", ())])
+        result = results[-2]
+        cols = [c["name"] for c in result.get("cols", [])]
+        rows = [[_decode(cell) for cell in row]
+                for row in result.get("rows", [])]
+        return Cursor(cols, rows, result.get("affected_row_count", -1), None)
 
     def commit(self):
         if self._in_txn:
@@ -213,13 +279,11 @@ class Connection:
             self._pipeline([("ROLLBACK", ())])
 
     def close(self):
+        # No round trip: the server-side baton connection expires on
+        # its own. Only an open transaction needs a rollback.
         try:
             if self._in_txn:
                 self.rollback()
-            payload = {"requests": [{"type": "close"}]}
-            if self._baton:
-                payload["baton"] = self._baton
-            self._transport(payload)
         except Exception:
-            pass  # closing must not mask the real outcome
+            pass
         self._baton = None
