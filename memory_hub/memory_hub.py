@@ -26,6 +26,17 @@ def today_jst():
     return datetime.now(JST).date().isoformat()
 
 def connect(db=DB_DEFAULT):
+    # 外部DB永続化: EXMOS_TURSO_* が設定された本番/検証環境ではTurso
+    # (libSQL, SQLite互換) を使う。ローカル・テストは従来どおりSQLite
+    # ファイル。詳細は docs/DB_PERSISTENCE_2026-12-22.md。
+    try:
+        from . import turso_http
+    except ImportError:  # scriptとして直接実行された場合
+        import turso_http
+    if turso_http.configured() and db in (DB_DEFAULT, os.environ.get("EXMOS_DB")):
+        con = turso_http.Connection()
+        con.execute("PRAGMA foreign_keys=ON")
+        return con
     con = sqlite3.connect(db)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")

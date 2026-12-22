@@ -29,3 +29,9 @@ services:
         sync: false
       - key: EXMOS_GITHUB_REDIRECT_URI
         sync: false
+      # DB永続化（Turso無料枠）。設定すると再デプロイ後もデータが残る。
+      # 手順は docs/DB_PERSISTENCE_2026-12-22.md。値はここに書かない。
+      - key: EXMOS_TURSO_DATABASE_URL
+        sync: false
+      - key: EXMOS_TURSO_AUTH_TOKEN
+        sync: false
