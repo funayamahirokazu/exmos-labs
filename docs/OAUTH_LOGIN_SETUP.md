@@ -64,3 +64,42 @@ GoogleとGitHubの両方を実装した。標準ライブラリのみで実装�
   HSTSを有効化する。
 - 外部AI送信や個人情報の取扱いを含むプライバシーポリシー整備と
   専門家確認が済むまで、一般公開はしない。
+
+## Render無料プランでの実ログイン検証（2026-12-22承認）
+
+ローカルコールバック（127.0.0.1）では実ログインを完了まで検証できないため、
+Render Free Web Serviceへ一時デプロイして検証する。本番公開ではない。
+
+### 構成
+- リポジトリ直下の `render.yaml`（Blueprint）で定義。Freeプラン、
+  起動コマンドは `python3 participation/app.py`。
+- アプリは環境変数 `PORT`（Renderが自動設定）と `EXMOS_HOST=0.0.0.0` で
+  待受し、`EXMOS_DB=/tmp/exmos_verify.db` の空の検証用DBで起動する。
+  Memory Hub本体データは持ち込まない。15分無通信で停止しDBは消える前提。
+- `EXMOS_COOKIE_SECURE=1` でSecure CookieとHSTSを有効化する。
+- `EXMOS_ADMIN_TOKEN` は未設定のままにし、管理画面は503で無効を維持する。
+- 本番決済は有効化しない。
+
+### 手順
+1. Renderアカウントを作成（GitHub連携、カード不要）し、privateリポジトリ
+   `exmos-labs` への接続を許可してBlueprintからサービスを作成する。
+2. Renderの環境変数画面へ次を直接入力する（チャットやリポジトリに書かない）。
+   - `EXMOS_GOOGLE_CLIENT_ID` / `EXMOS_GOOGLE_CLIENT_SECRET`
+   - `EXMOS_GITHUB_CLIENT_ID` / `EXMOS_GITHUB_CLIENT_SECRET`
+3. 発行された `https://<service>.onrender.com` に対して次を設定する。
+   - Google承認済みリダイレクトURIへ
+     `https://<service>.onrender.com/auth/google/callback` を追加し、
+     Renderの `EXMOS_GOOGLE_REDIRECT_URI` に同じ値を設定する。
+   - GitHub Authorization callback URLを
+     `https://<service>.onrender.com/auth/github/callback` にし
+     （OAuth Appはコールバック1つのため検証中のみ切替、検証後に戻す）、
+     Renderの `EXMOS_GITHUB_REDIRECT_URI` に同じ値を設定する。
+4. トップページを開いてサービスを起こし（復帰に約1分）、Googleログイン →
+   マイページ表示、ログアウト → GitHubログインを順に確認する。
+   同一メールでも自動統合されないこと、セッションとCSRFが効くことも確認する。
+
+### 後始末
+- 検証完了後はRenderサービスを停止・削除し、公開状態を残さない。
+- チャットで受け渡ししたGoogle/GitHubのシークレットは両方再発行し、
+  新しい値は設定画面へ直接入れる。GitHub側の旧Client Secretは削除する。
+- GitHubのコールバックURLを元の値へ戻す。

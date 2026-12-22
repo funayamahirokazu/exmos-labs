@@ -601,6 +601,9 @@ def make_handler(db):
     return H
 
 if __name__=="__main__":
-    port=int(sys.argv[1]) if len(sys.argv)>1 else 8767
-    P.init(); print(f"ExMOS research platform (test) http://127.0.0.1:{port}")
-    ThreadingHTTPServer(("127.0.0.1",port),make_handler(mh.DB_DEFAULT)).serve_forever()
+    port=int(sys.argv[1]) if len(sys.argv)>1 else int(os.environ.get("PORT","8767"))
+    host=os.environ.get("EXMOS_HOST","127.0.0.1")
+    db=os.environ.get("EXMOS_DB",mh.DB_DEFAULT)
+    if os.path.dirname(db): os.makedirs(os.path.dirname(db),exist_ok=True)
+    P.init(db); print(f"ExMOS research platform (test) http://{host}:{port}")
+    ThreadingHTTPServer((host,port),make_handler(db)).serve_forever()

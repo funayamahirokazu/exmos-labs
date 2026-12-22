@@ -1,0 +1,31 @@
+# Render Blueprint: OAuth実ログイン検証用の一時デプロイ（2026-12-22承認）。
+# 本番公開用ではない。Freeプランは15分無通信で停止し、SQLiteは消える。
+# 空の検証用DBで起動し、Memory Hub本体データは持ち込まない。
+# シークレット値はここに書かない。Renderの環境変数画面で直接入力する。
+# EXMOS_ADMIN_TOKEN は意図的に未設定（管理画面は503で無効のまま）。
+services:
+  - type: web
+    name: exmos-oauth-verify
+    runtime: python
+    plan: free
+    buildCommand: "python3 --version"
+    startCommand: "python3 participation/app.py"
+    envVars:
+      - key: EXMOS_HOST
+        value: 0.0.0.0
+      - key: EXMOS_DB
+        value: /tmp/exmos_verify.db
+      - key: EXMOS_COOKIE_SECURE
+        value: "1"
+      - key: EXMOS_GOOGLE_CLIENT_ID
+        sync: false
+      - key: EXMOS_GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: EXMOS_GOOGLE_REDIRECT_URI
+        sync: false
+      - key: EXMOS_GITHUB_CLIENT_ID
+        sync: false
+      - key: EXMOS_GITHUB_CLIENT_SECRET
+        sync: false
+      - key: EXMOS_GITHUB_REDIRECT_URI
+        sync: false
