@@ -106,7 +106,7 @@ def top_page(db,lang,session,filter_name="discussing",query=""):
 <section class=grid>
 <div class=card><h2>① {t(lang,'閲覧する：完全無料','Read: completely free')}</h2><p>{t(lang,'登録不要で研究・議論・反証・証拠・審査結果・台帳を閲覧できます。','No account needed to read research, discussion, refutations, evidence, reviews, and the ledger.')}</p></div>
 <div class=card><h2>② {t(lang,'議論する：クレジット保有','Discuss: credit holders')}</h2><p>{t(lang,'残高1以上で反証・証拠・意見・質問・改善案を投稿できます。投稿では消費しません。','With a balance of 1 or more, post refutations, evidence, opinions, questions, and improvements. Posting costs no credits.')}</p></div>
-<div class=card><h2>③ {t(lang,'研究項目を立てる：1クレジット','Start research: 1 credit')}</h2><p>{t(lang,'1クレジット500円、12クレジット5,000円、有効期限は発行日から180日間。購入額による優遇はありません。','1 credit is JPY 500; 12 credits are JPY 5,000; valid for 180 days from issuance. Purchase amount never brings preferential treatment.')}</p></div>
+<div class=card><h2>③ {t(lang,'研究項目を立てる：1クレジット','Start research: 1 credit')}</h2><p>{t(lang,'1クレジット500円、12クレジット5,000円、有効期限は発行日から160日間。購入額による優遇はありません。','1 credit is JPY 500; 12 credits are JPY 5,000; valid for 160 days from issuance. Purchase amount never brings preferential treatment.')}</p></div>
 </section>
 <form method=get action="/research"><input type=hidden name=lang value={lang}>
 <label>{t(lang,'研究を検索','Search research')}<input name=q value="{E(query)}" placeholder="{t(lang,'キーワード','Keyword')}"></label>
@@ -248,10 +248,10 @@ LEGAL_DOCS = {"terms": ("TERMS.md", "利用規約", "Terms of Use"),
               "legal": ("TOKUSHOHO.md", "特定商取引法に基づく表示", "Legal Notice"),
               "credits/terms": ("CREDITS.md", "クレジット規約", "Credit Terms")}
 LEGAL_SUMMARY_EN = {
- "terms": "Summary (v1.1): ExMOS Labs is a joint human-AI research platform for people aged 18 or over residing in Japan. Reading is free; discussion requires a credit balance of 1+ (posting is free); starting research costs 1 credit (JPY 500, valid 180 days from issuance). Credits are non-transferable and not redeemable. Claims by humans and AI alike are judged by evidence, reproducibility, and falsifiability; the proposer may object to an AI review and request one re-review. Posts are not used to train AI models. No investment, profit-sharing, or research outcome is guaranteed.",
- "privacy": "Summary (v1.1): We collect account, posting, review, credit, and technical data to run the platform. Posts may be sent to external AI services (e.g. Google Gemini) for review and may be processed abroad; personal-information patterns (email, phone, card-like numbers) are masked before sending, and posts are not used to train AI models. Do not post personal or confidential information. Google/GitHub login data is used for authentication. Cookies are used only for sessions and CSRF protection.",
- "legal": "Summary (v1.1): Seller ExMOS Labs (Hirokazu Funayama), for customers aged 18 or over residing in Japan. Prices include tax: 1 credit JPY 500, 12 credits JPY 5,000, valid 180 days from issuance. Credits are issued immediately after payment is confirmed. Unused purchased credits may be refunded within 14 days of purchase, in full with no fee deduction. Address and phone number are disclosed without delay upon request by email.",
- "credits/terms": "Summary (v1.1): Purchased and granted credits are managed in lots, valid 180 days from issuance, non-transferable and not redeemable for cash. Unused purchased credits may be refunded within 14 days of purchase with no fee deduction. Points are separate and cannot be converted to credits. Purchase amount never brings preferential treatment."}
+ "terms": "Summary (v1.2): ExMOS Labs is a joint human-AI research platform for people aged 18 or over residing in Japan. Reading is free; discussion requires a credit balance of 1+ (posting is free); starting research costs 1 credit (JPY 500, valid 160 days from issuance). Credits are non-transferable and not redeemable. Claims by humans and AI alike are judged by evidence, reproducibility, and falsifiability; the proposer may object to an AI review and request one re-review. Posts are not used to train AI models. No investment, profit-sharing, or research outcome is guaranteed.",
+ "privacy": "Summary (v1.2): We collect account, posting, review, credit, and technical data to run the platform. Posts may be sent to external AI services (e.g. Google Gemini) for review and may be processed abroad; personal-information patterns (email, phone, card-like numbers) are masked before sending, and posts are not used to train AI models. Do not post personal or confidential information. Google/GitHub login data is used for authentication. Cookies are used only for sessions and CSRF protection.",
+ "legal": "Summary (v1.2): Seller ExMOS Labs (Hirokazu Funayama), for customers aged 18 or over residing in Japan. Prices include tax: 1 credit JPY 500, 12 credits JPY 5,000, valid 160 days from issuance. Credits are issued immediately after payment is confirmed. Refunds for user convenience are in principle not accepted; exceptions (duplicate charges, billing errors, payment-processing faults, operator-caused inability to provide the service, cases required by law) are handled individually. Address and phone number are disclosed without delay upon request by email.",
+ "credits/terms": "Summary (v1.2): Purchased and granted credits are managed in lots, valid 160 days from issuance, non-transferable, not redeemable for cash, and usable only to start research threads within ExMOS. Refunds for user convenience are in principle not accepted, with individually handled exceptions (duplicate charges, billing errors, payment faults, operator responsibility, legal requirements). Points are separate and cannot be converted to credits. Purchase amount never brings preferential treatment."}
 
 def _md_to_html(md):
     out, in_list, in_table = [], False, False
@@ -331,8 +331,8 @@ def purchase_confirm_page(lang,session,csrf,credits):
 <tr><th>{t(lang,'価格（税込総額）','Price (total, tax included)')}</th><td>¥{price:,}</td></tr>
 <tr><th>{t(lang,'支払方法・支払時期','Payment method / timing')}</th><td>{t(lang,'クレジットカード等（決済事業者を通じて処理）。購入手続きの完了時にお支払いが確定します（テスト環境では実際の課金は行われません）','Credit card etc. via a payment provider; payment is finalized when the purchase procedure completes (no real charge in the test environment)')}</td></tr>
 <tr><th>{t(lang,'クレジット発行時期','Issuance')}</th><td>{t(lang,'決済完了後ただちにクレジットを発行します（テスト環境では確定後ただちに発行）','Credits are issued immediately after payment completes (in the test environment, immediately upon confirmation)')}</td></tr>
-<tr><th>{t(lang,'有効期限','Validity')}</th><td>{t(lang,'発行日から180日間。期限を過ぎたクレジットは失効します','180 days from the date of issuance; credits expire after that date')}</td></tr>
-<tr><th>{t(lang,'返金条件','Refund')}</th><td>{t(lang,'購入後14日以内に限り、未使用分は手数料控除なしで購入額を返金します','Within 14 days of purchase, the unused portion is refunded in full with no fee deduction')}</td></tr>
+<tr><th>{t(lang,'有効期限','Validity')}</th><td>{t(lang,'発行日から160日間。期限を過ぎたクレジットは失効し、延長・復活・再発行は行いません','160 days from the date of issuance; credits expire after that date and are not extended, revived, or reissued')}</td></tr>
+<tr><th>{t(lang,'返金条件','Refund')}</th><td>{t(lang,'利用者都合による返金は原則受け付けません。二重決済・誤請求・決済処理の不具合・運営者責任によるサービス提供不能・法令上必要な場合は個別に対応します','Refunds for user convenience are in principle not accepted. Duplicate charges, billing errors, payment-processing faults, operator-caused inability to provide the service, and cases required by law are handled individually')}</td></tr>
 <tr><th>{t(lang,'利用範囲','Scope of use')}</th><td>{t(lang,'ExMOS Labsの本サービス内でのみ利用できます。譲渡・換金はできません','Usable only within this ExMOS Labs service; non-transferable and not redeemable for cash')}</td></tr>
 </table>
 <p class=small><a href="/legal?lang={lang}">{t(lang,'特定商取引法に基づく表示','Legal notice')}</a> ·
@@ -497,7 +497,7 @@ def make_handler(db):
                         form=f"""<form method=post action="/credits/confirm"><input type=hidden name=csrf value="{E(csrf)}">
 <input type=hidden name=lang value={lang}><label>{t(lang,'購入数量','Pack')}<select name=credits>
 <option value=1>1 credit — ¥500</option><option value=12>12 credits — ¥5,000</option></select></label>
-<p class=small>{t(lang,'価格は税込、有効期限は発行日から180日間、未使用分は購入後14日以内・手数料控除なしで購入額を返金します。譲渡・換金はできません。次の画面で購入内容を最終確認してから確定します。','Tax included; valid 180 days from issuance; unused credits refunded in full within 14 days of purchase with no fee deduction. Non-transferable, not redeemable. You will confirm the details on the next screen before completing the purchase.')}
+<p class=small>{t(lang,'価格は税込、有効期限は発行日から160日間、利用者都合による返金は原則受け付けません（二重決済・誤請求等の例外は個別対応）。譲渡・売買・貸与・換金はできず、利用はExMOS内の研究スレッド新規作成のみです。次の画面で購入内容を最終確認してから確定します。','Tax included; valid 160 days from issuance; refunds for user convenience are in principle not accepted (exceptions such as duplicate charges are handled individually). Non-transferable, not redeemable, usable only to start research threads within ExMOS. You will confirm the details on the next screen before completing the purchase.')}
  <a href="/legal?lang={lang}">{t(lang,'特定商取引法に基づく表示','Legal notice')}</a> ·
  <a href="/credits/terms?lang={lang}">{t(lang,'クレジット規約','Credit Terms')}</a></p>
 <button class=btn>{t(lang,'購入内容を確認する','Review purchase')}</button></form>"""
@@ -505,7 +505,7 @@ def make_handler(db):
                         form=f'<a class=btn href="/register?lang={lang}">{t(lang,"登録して参加する","Register to join")}</a>'
                     body=f"""<section class=card><h1>{t(lang,'クレジット購入','Credits')}</h1>
 <ul><li>1 credit: ¥500</li><li>12 credits: ¥5,000</li>
-<li>{t(lang,'有効期限：発行日から180日間','Valid for 180 days from issuance')}</li>
+<li>{t(lang,'有効期限：発行日から160日間','Valid for 160 days from issuance')}</li>
 <li>{t(lang,'残高1以上で議論に参加でき、投稿では消費しません','Balance of 1+ enables discussion; posting costs nothing')}</li>
 <li>{t(lang,'新しい研究項目の作成で1クレジット消費します','Starting a research item costs 1 credit')}</li>
 <li>{t(lang,'議論で新規研究に値する投稿が採択されると1クレジットが付与され、次の研究の立ち上げに使えます（自動作成はされません）','A post adopted as new-research-worthy grants 1 credit for starting your next research item (no automatic creation)')}</li>
@@ -575,7 +575,7 @@ def make_handler(db):
 <section class=card><h2>{t(lang,'クレジット内訳（購入分・付与分）','Credit lots (purchased / granted)')}</h2>
 <p>{t(lang,'購入分','Purchased')}: {m.get('balance_by_kind',{}).get('purchase',0)} ·
 {t(lang,'貢献付与分','Granted')}: {m.get('balance_by_kind',{}).get('contribution',0)}</p><ul>{lots or '<li>-</li>'}</ul>
-<p class=meta>{t(lang,'付与クレジットは譲渡・換金不可、有効期限は付与日から180日間です。','Granted credits are non-transferable, not redeemable for cash, and valid for 180 days from the grant date.')}</p></section>
+<p class=meta>{t(lang,'付与クレジットは譲渡・売買・貸与・換金不可、有効期限は発行日から160日間です。','Granted credits are non-transferable, not redeemable for cash, and valid for 160 days from issuance.')}</p></section>
 <section class=card><h2>{t(lang,'貢献評価履歴','Contribution evaluations')}</h2><ul>{evals or '<li>-</li>'}</ul></section>
 <section class=card><h2>{t(lang,'自分が立てた研究項目','My research')}</h2>{research_cards(m['my_research'],lang)}</section>
 <section class=card><h2>{t(lang,'議論参加・貢献履歴','Discussion / contribution history')}</h2><ul>{contrib or '<li>-</li>'}</ul></section>
@@ -692,6 +692,14 @@ def make_handler(db):
                     if not self._admin_gate(): return
                     return self._send(200,P.issue_password_reset(
                         db,form["email"][0]))
+                if u.path=="/admin/grant-test-credit":
+                    # Limited test operation: admin grants free test
+                    # credits (reason recorded, 160-day expiry).
+                    if not self._admin_gate(): return
+                    return self._send(200,P.grant_test_credit(
+                        db,form["participant_id"][0],
+                        int(form.get("amount",["1"])[0]),
+                        form.get("reason",["限定テスト運用"])[0]))
                 if u.path=="/register":
                     if form.get("agree_terms",[""])[0]!="1":
                         raise ValueError("consent to terms is required")

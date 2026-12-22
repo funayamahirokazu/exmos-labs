@@ -17,8 +17,15 @@ PRICES = {1: 500, 12: 5000}  # credits -> JPY
 # v1.1 (expert primary review): 18+/Japan-resident eligibility, refund
 # without fee deduction, no AI training use, PII masking before external
 # AI review, objection/re-review procedure, purchase confirmation screen.
-LEGAL_VERSIONS = {"terms": "1.1", "privacy": "1.1",
-                  "tokushoho": "1.1", "credits": "1.1"}
+# v1.2 (2026-12-22 policy change): validity 160 days from issuance for
+# newly issued credits (existing lots keep their issuance terms);
+# refunds for user convenience are in principle not accepted, with
+# exceptions for duplicate charges, billing errors, payment-processing
+# faults, operator-caused inability to provide the service, and cases
+# required by law. See docs/CREDIT_POLICY_CHANGE_2026-12-22.md.
+LEGAL_VERSIONS = {"terms": "1.2", "privacy": "1.2",
+                  "tokushoho": "1.2", "credits": "1.2"}
+CREDIT_VALID_DAYS = 160  # newly issued lots only; existing lots unchanged
 REVIEW_ITEMS = ["独創性", "実装可能性", "市場価値", "AI性能", "ExMOS適合性", "現理性"]
 POINTS_ACCEPTED = 10
 
@@ -211,7 +218,7 @@ def credit_lots(db,pid):
 
 def grant_contribution_credit(db,pid,post_id,evaluation_id=""):
     """Grant 1 credit for an adopted new-research post. Idempotent per post;
-    does not create any thread. Non-transferable, 6-month expiry."""
+    does not create any thread. Non-transferable, 160-day expiry."""
     init(db); con=mh.connect(db)
     try:
         con.execute("BEGIN IMMEDIATE")
@@ -220,7 +227,7 @@ def grant_contribution_credit(db,pid,post_id,evaluation_id=""):
         if existing:
             con.commit(); return {"lot_id":existing[0],"granted":False,
                                   "balance":_balance_con(con,pid)}
-        expires=(datetime.now(timezone.utc)+timedelta(days=180)).isoformat()
+        expires=(datetime.now(timezone.utc)+timedelta(days=CREDIT_VALID_DAYS)).isoformat()
         ledger_id=uid()
         con.execute("INSERT INTO credit_ledger VALUES (?,?,?,?,?,?)",
                     (ledger_id,pid,1,f"contribution:{post_id}",expires,now()))
@@ -229,6 +236,40 @@ def grant_contribution_credit(db,pid,post_id,evaluation_id=""):
         con.commit()
         return {"lot_id":lot_id,"granted":True,"expires_at":expires,
                 "balance":balance(db,pid)}
+    except Exception:
+        con.rollback(); raise
+    finally: con.close()
+
+def grant_test_credit(db,pid,amount=1,reason="限定テスト運用"):
+    """Admin grant of free test credits for the limited test operation.
+    Recorded as its own lot (kind 'test_grant'), 160-day expiry,
+    non-transferable, not redeemable. No payment is involved."""
+    if not isinstance(amount,int) or amount<1 or amount>100:
+        raise ValueError("amount must be an integer between 1 and 100")
+    if not (reason or "").strip(): raise ValueError("grant reason required")
+    init(db); con=mh.connect(db)
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        if not con.execute("SELECT id FROM participants WHERE id=? AND "
+                           "status='active'",(pid,)).fetchone():
+            raise ValueError("participant not found")
+        expires=(datetime.now(timezone.utc)
+                 +timedelta(days=CREDIT_VALID_DAYS)).isoformat()
+        ledger_id=uid(); grant_id=uid()
+        con.execute("INSERT INTO credit_ledger VALUES (?,?,?,?,?,?)",
+                    (ledger_id,pid,amount,f"test_grant:{reason}",
+                     expires,now()))
+        lot_id=_insert_lot(con,pid,"test_grant",amount,expires,
+                           "test_grant",grant_id,ledger_id)
+        con.execute("INSERT INTO notifications(id,participant_id,proposal_id,"
+                    "kind,message,created_at) VALUES (?,?,?,?,?,?)",
+                    (uid(),pid,"","test_credit_granted",
+                     f"限定テスト運用のテストクレジットを{amount}付与しました"
+                     f"（有効期限: 発行日から{CREDIT_VALID_DAYS}日）。",
+                     now()))
+        con.commit()
+        return {"lot_id":lot_id,"granted":amount,"reason":reason,
+                "expires_at":expires,"balance":balance(db,pid)}
     except Exception:
         con.rollback(); raise
     finally: con.close()
@@ -356,7 +397,7 @@ def checkout_test(db, pid, credits):
     init(db); con = mh.connect(db); pay_id = uid()
     con.execute("INSERT INTO payments(id,participant_id,credits,amount_jpy,provider,status,created_at) VALUES (?,?,?,?,?,?,?)",
                 (pay_id, pid, credits, PRICES[credits], "stripe-test-mock", "paid_test", now()))
-    expires = (datetime.now(timezone.utc) + timedelta(days=180)).isoformat()
+    expires = (datetime.now(timezone.utc) + timedelta(days=CREDIT_VALID_DAYS)).isoformat()
     ledger_id=uid()
     con.execute("INSERT INTO credit_ledger VALUES (?,?,?,?,?,?)",
                 (ledger_id, pid, credits, "purchase_test", expires, now()))

@@ -167,8 +167,8 @@ class TestAttachmentValidation(LegalBase):
         self.assertIn("does not match", body)
 
 class TestVersion11(LegalBase):
-    def test_legal_versions_are_1_1(self):
-        self.assertEqual(set(P.LEGAL_VERSIONS.values()), {"1.1"})
+    def test_legal_versions_are_1_2(self):
+        self.assertEqual(set(P.LEGAL_VERSIONS.values()), {"1.2"})
 
     def test_user_with_only_1_0_consent_must_reconsent(self):
         import sqlite3
@@ -190,7 +190,7 @@ class TestVersion11(LegalBase):
                                    headers={"Accept": "text/html",
                                             "Cookie": cookie})
         self.assertEqual(status, 200)
-        self.assertIn("第1.1版", body)
+        self.assertIn("第1.2版", body)
         self.assertIn("confirm_eligibility", body)
         status, _, _ = self.req(
             "POST", "/consent",
@@ -201,7 +201,7 @@ class TestVersion11(LegalBase):
         self.assertEqual(status, 303)
         self.assertTrue(P.has_current_consent(self.db, pid))
         self.assertEqual(
-            P.consent_status(self.db, pid)["terms"]["agreed_version"], "1.1")
+            P.consent_status(self.db, pid)["terms"]["agreed_version"], "1.2")
 
 
 class TestEligibility(LegalBase):
@@ -266,8 +266,8 @@ class TestPurchaseConfirm(LegalBase):
         self.assertEqual(status, 200)
         for needle in ("購入内容の最終確認", "12 credit", "¥5,000",
                        "決済完了後ただちにクレジットを発行", "支払方法・支払時期",
-                       "期限を過ぎたクレジットは失効", "本サービス内でのみ利用できます", "発行日から180日間",
-                       "購入後14日以内", "手数料控除なしで購入額を返金",
+                       "期限を過ぎたクレジットは失効", "本サービス内でのみ利用できます", "発行日から160日間",
+                       "利用者都合による返金は原則受け付けません", "二重決済",
                        "テスト環境です。実際の課金は行われません",
                        'action="/checkout-test"', "agree_purchase"):
             self.assertIn(needle, body)
