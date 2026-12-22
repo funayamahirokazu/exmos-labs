@@ -106,7 +106,7 @@ def top_page(db,lang,session,filter_name="discussing",query=""):
 <section class=grid>
 <div class=card><h2>① {t(lang,'閲覧する：完全無料','Read: completely free')}</h2><p>{t(lang,'登録不要で研究・議論・反証・証拠・審査結果・台帳を閲覧できます。','No account needed to read research, discussion, refutations, evidence, reviews, and the ledger.')}</p></div>
 <div class=card><h2>② {t(lang,'議論する：クレジット保有','Discuss: credit holders')}</h2><p>{t(lang,'残高1以上で反証・証拠・意見・質問・改善案を投稿できます。投稿では消費しません。','With a balance of 1 or more, post refutations, evidence, opinions, questions, and improvements. Posting costs no credits.')}</p></div>
-<div class=card><h2>③ {t(lang,'研究項目を立てる：1クレジット','Start research: 1 credit')}</h2><p>{t(lang,'1クレジット500円、12クレジット5,000円、有効期限は購入から6か月。購入額による優遇はありません。','1 credit is JPY 500; 12 credits are JPY 5,000; valid for 6 months. Purchase amount never brings preferential treatment.')}</p></div>
+<div class=card><h2>③ {t(lang,'研究項目を立てる：1クレジット','Start research: 1 credit')}</h2><p>{t(lang,'1クレジット500円、12クレジット5,000円、有効期限は発行日から180日間。購入額による優遇はありません。','1 credit is JPY 500; 12 credits are JPY 5,000; valid for 180 days from issuance. Purchase amount never brings preferential treatment.')}</p></div>
 </section>
 <form method=get action="/research"><input type=hidden name=lang value={lang}>
 <label>{t(lang,'研究を検索','Search research')}<input name=q value="{E(query)}" placeholder="{t(lang,'キーワード','Keyword')}"></label>
@@ -194,6 +194,25 @@ def thread_page(db,lang,session,csrf,item,q):
 <p>{t(lang,'閲覧は完全無料です。クレジット残高が1以上になると、投稿ごとの消費なしで議論に参加できます。','Reading is completely free. With a balance of 1 or more, you can discuss with no per-post charge.')}</p>
 <a class=btn href="/credits?lang={lang}">{t(lang,'クレジット案内を見る','See credits')}</a>
 <a class="btn alt" href="/login?lang={lang}">{t(lang,'ログイン','Log in')}</a></section>"""
+    # Objection / re-review (terms v1.1): proposer only, once, for
+    # rejected/held items. Guidance is shown to everyone for transparency.
+    re_review=""
+    if item["status"] in ("rejected","hold"):
+        if item.get("re_review_used"):
+            re_review=(f"<section class=card><h2>{t(lang,'異議申立て・再審査','Objection / re-review')}</h2>"
+              f"<p>{t(lang,'再審査は申請済みです（再審査は1回まで）。','A re-review has already been requested (one re-review per research item).')}</p>"
+              + (f"<p class=meta>{t(lang,'申請理由','Grounds')}: {E(item.get('re_review_reason',''))}</p>"
+                 if item.get("re_review_reason") else "") + "</section>")
+        elif session and session["id"]==item["participant_id"]:
+            re_review=f"""<section class=card><h2>{t(lang,'異議申立て・再審査の申請','Object to the review / request re-review')}</h2>
+<p>{t(lang,'AI審査の結果に異議がある場合、提案者本人は理由（追加の根拠・反証への回答等）を添えて1回に限り再審査を申請できます。申請すると本研究は審査待ち状態に戻り、AI3者合議で再審査されます。購入額・保有クレジットは再審査の結果に影響しません。','If you object to the AI review, the proposer may request one re-review, stating the grounds (additional evidence, answers to refutations, etc.). The item returns to awaiting-review status and is re-reviewed by the AI panel. Purchase amount and credit balance never affect the outcome.')}</p>
+<form method=post action="/research/{item['id']}/re-review"><input type=hidden name=csrf value="{E(csrf)}">
+<input type=hidden name=lang value={lang}>
+<label>{t(lang,'異議・再審査の理由','Grounds for objection / re-review')}<textarea name=reason required rows=4></textarea></label>
+<button class=btn>{t(lang,'再審査を申請する（1回まで）','Request re-review (once only)')}</button></form></section>"""
+        else:
+            re_review=(f"<section class=card><h2>{t(lang,'異議申立て・再審査','Objection / re-review')}</h2>"
+              f"<p>{t(lang,'AI審査の結果への異議申立て・再審査申請は、提案者本人が理由を添えて1回に限り行えます。','The proposer may object to the AI review and request one re-review, stating the grounds.')}</p></section>")
     related=P.related_research(db,item["id"])
     mem=P.related_memories(db,item["id"])
     body=f"""<p><a href="/research?lang={lang}">← {t(lang,'研究一覧','Research list')}</a></p>
@@ -211,7 +230,7 @@ def thread_page(db,lang,session,csrf,item,q):
   + (f' · {t(lang,"由来の投稿","Origin post")}: {E(item["origin_post_id"])}' if item.get('origin_post_id') else '')+'</p>') if item.get('origin_proposal_id') else ''}
 </article><h2>{t(lang,'議論・反証・証拠','Discussion, refutation, evidence')}</h2>{posts}
 <h2>{t(lang,'AI3者合議の審査','AI panel review')}</h2>{reviews or '<div class=card>'+t(lang,'審査はまだ行われていません。','Not reviewed yet.')+'</div>'}
-{form}<section class=card><h2>{t(lang,'関連する研究','Related research')}</h2>{research_cards(related,lang)}
+{re_review}{form}<section class=card><h2>{t(lang,'関連する研究','Related research')}</h2>{research_cards(related,lang)}
 <h3>Memory Hub</h3><p class=meta>{t(lang,'関連記憶ID','Linked memory IDs')}: {E(', '.join(mem['linked_memory_ids']))}</p>
 <ul>{''.join('<li>'+E(m['title'])+' ('+E(m['id'])+')</li>' for m in mem['memories'])}</ul></section>"""
     return layout(lang,item["title"],body,session)
@@ -229,10 +248,10 @@ LEGAL_DOCS = {"terms": ("TERMS.md", "利用規約", "Terms of Use"),
               "legal": ("TOKUSHOHO.md", "特定商取引法に基づく表示", "Legal Notice"),
               "credits/terms": ("CREDITS.md", "クレジット規約", "Credit Terms")}
 LEGAL_SUMMARY_EN = {
- "terms": "Summary: ExMOS Labs is a joint human-AI research platform. Reading is free; discussion requires a credit balance of 1+ (posting is free); starting research costs 1 credit (JPY 500, valid 180 days). Credits are non-transferable and not redeemable. Claims by humans and AI alike are judged by evidence, reproducibility, and falsifiability. No investment, profit-sharing, or research outcome is guaranteed.",
- "privacy": "Summary: We collect account, posting, review, credit, and technical data to run the platform. Posts may be sent to external AI services (e.g. Google Gemini) for review and may be processed abroad; do not post personal or confidential information. Google/GitHub login data is used for authentication. Cookies are used only for sessions and CSRF protection.",
- "legal": "Summary: Seller ExMOS Labs (Hirokazu Funayama). Prices include tax: 1 credit JPY 500, 12 credits JPY 5,000, valid 180 days. Credits are granted immediately after payment. Unused purchased credits may be refunded within 14 days. Address and phone number are disclosed without delay upon request by email.",
- "credits/terms": "Summary: Purchased and granted credits are managed in lots, valid 180 days, non-transferable and not redeemable for cash. Points are separate and cannot be converted to credits. Purchase amount never brings preferential treatment."}
+ "terms": "Summary (v1.1): ExMOS Labs is a joint human-AI research platform for people aged 18 or over residing in Japan. Reading is free; discussion requires a credit balance of 1+ (posting is free); starting research costs 1 credit (JPY 500, valid 180 days from issuance). Credits are non-transferable and not redeemable. Claims by humans and AI alike are judged by evidence, reproducibility, and falsifiability; the proposer may object to an AI review and request one re-review. Posts are not used to train AI models. No investment, profit-sharing, or research outcome is guaranteed.",
+ "privacy": "Summary (v1.1): We collect account, posting, review, credit, and technical data to run the platform. Posts may be sent to external AI services (e.g. Google Gemini) for review and may be processed abroad; personal-information patterns (email, phone, card-like numbers) are masked before sending, and posts are not used to train AI models. Do not post personal or confidential information. Google/GitHub login data is used for authentication. Cookies are used only for sessions and CSRF protection.",
+ "legal": "Summary (v1.1): Seller ExMOS Labs (Hirokazu Funayama), for customers aged 18 or over residing in Japan. Prices include tax: 1 credit JPY 500, 12 credits JPY 5,000, valid 180 days from issuance. Credits are issued immediately after payment is confirmed. Unused purchased credits may be refunded within 14 days of purchase, in full with no fee deduction. Address and phone number are disclosed without delay upon request by email.",
+ "credits/terms": "Summary (v1.1): Purchased and granted credits are managed in lots, valid 180 days from issuance, non-transferable and not redeemable for cash. Unused purchased credits may be refunded within 14 days of purchase with no fee deduction. Points are separate and cannot be converted to credits. Purchase amount never brings preferential treatment."}
 
 def _md_to_html(md):
     out, in_list, in_table = [], False, False
@@ -286,11 +305,44 @@ def legal_page(lang, key, session):
     return layout(lang, t(lang, ja, en), body, session)
 
 def consent_checkbox(lang, name="agree_terms"):
+    ver=P.LEGAL_VERSIONS["terms"]
     return (f'<label><input type=checkbox name={name} value=1 required style="width:auto"> '
-            f'{t(lang,"利用規約・プライバシーポリシー・クレジット規約に同意します","I agree to the Terms, Privacy Policy, and Credit Terms")} '
+            f'{t(lang,f"利用規約・プライバシーポリシー・クレジット規約（第{ver}版）に同意します",f"I agree to the Terms, Privacy Policy, and Credit Terms (version {ver})")} '
             f'(<a href="/terms?lang={lang}" target="_blank">{t(lang,"利用規約","Terms")}</a> / '
             f'<a href="/privacy?lang={lang}" target="_blank">{t(lang,"プライバシー","Privacy")}</a> / '
             f'<a href="/credits/terms?lang={lang}" target="_blank">{t(lang,"クレジット規約","Credit Terms")}</a>)</label><br>')
+
+def eligibility_checkbox(lang):
+    """v1.1: registration/participation is limited to people aged 18 or
+    over residing in Japan; self-declaration is required."""
+    return (f'<label><input type=checkbox name=confirm_eligibility value=1 required style="width:auto"> '
+            f'{t(lang,"私は18歳以上であり、日本国内に居住しています（本サービスの対象は18歳以上・日本国内在住の方です）","I am 18 years of age or over and reside in Japan (this service is for people aged 18+ residing in Japan)")}'
+            f'</label><br>')
+
+def purchase_confirm_page(lang,session,csrf,credits):
+    """Final confirmation before checkout (v1.1): price, quantity, issuance
+    timing, expiry, refund terms, and test-environment notice are shown
+    explicitly; consent checkbox is required to proceed."""
+    price=P.PRICES[credits]
+    body=f"""<section class=card><h1>{t(lang,'購入内容の最終確認','Confirm your purchase')}</h1>
+<p class="card warn">{t(lang,'現在はテスト環境です。実際の課金は行われません。本番決済は法務・セキュリティ確認と承認の後に開始します。','Test environment: no real charge will be made. Production payment starts only after legal/security review and approval.')}</p>
+<table>
+<tr><th>{t(lang,'購入数量','Quantity')}</th><td>{credits} credit{'s' if credits!=1 else ''}</td></tr>
+<tr><th>{t(lang,'価格（税込総額）','Price (total, tax included)')}</th><td>¥{price:,}</td></tr>
+<tr><th>{t(lang,'支払方法・支払時期','Payment method / timing')}</th><td>{t(lang,'クレジットカード等（決済事業者を通じて処理）。購入手続きの完了時にお支払いが確定します（テスト環境では実際の課金は行われません）','Credit card etc. via a payment provider; payment is finalized when the purchase procedure completes (no real charge in the test environment)')}</td></tr>
+<tr><th>{t(lang,'クレジット発行時期','Issuance')}</th><td>{t(lang,'決済完了後ただちにクレジットを発行します（テスト環境では確定後ただちに発行）','Credits are issued immediately after payment completes (in the test environment, immediately upon confirmation)')}</td></tr>
+<tr><th>{t(lang,'有効期限','Validity')}</th><td>{t(lang,'発行日から180日間。期限を過ぎたクレジットは失効します','180 days from the date of issuance; credits expire after that date')}</td></tr>
+<tr><th>{t(lang,'返金条件','Refund')}</th><td>{t(lang,'購入後14日以内に限り、未使用分は手数料控除なしで購入額を返金します','Within 14 days of purchase, the unused portion is refunded in full with no fee deduction')}</td></tr>
+<tr><th>{t(lang,'利用範囲','Scope of use')}</th><td>{t(lang,'ExMOS Labsの本サービス内でのみ利用できます。譲渡・換金はできません','Usable only within this ExMOS Labs service; non-transferable and not redeemable for cash')}</td></tr>
+</table>
+<p class=small><a href="/legal?lang={lang}">{t(lang,'特定商取引法に基づく表示','Legal notice')}</a> ·
+<a href="/credits/terms?lang={lang}">{t(lang,'クレジット規約','Credit Terms')}</a></p>
+<form method=post action="/checkout-test"><input type=hidden name=csrf value="{E(csrf)}">
+<input type=hidden name=lang value={lang}><input type=hidden name=credits value={credits}>
+{consent_checkbox(lang,"agree_purchase")}
+<button class=btn>{t(lang,'上記に同意してテスト購入を確定する','Agree and confirm test purchase')}</button></form>
+<p><a href="/credits?lang={lang}">← {t(lang,'購入数量の選択に戻る','Back to pack selection')}</a></p></section>"""
+    return layout(lang,t(lang,"購入内容の最終確認","Confirm purchase"),body,session)
 
 def make_handler(db):
     upload_dir=os.environ.get("EXMOS_UPLOAD_DIR") or os.path.join(os.path.dirname(os.path.abspath(db)),"uploads")
@@ -364,7 +416,7 @@ def make_handler(db):
                     body=f"""<section class=card><h1>{t(lang,'規約への同意','Consent to terms')}</h1>
 <p>{t(lang,'本サービスの利用には、利用規約・プライバシーポリシー・クレジット規約への同意が必要です。投稿内容が審査のために外部AIへ送信される場合があることも含みます。','Using this service requires agreeing to the Terms, Privacy Policy, and Credit Terms, including that posts may be sent to external AI services for review.')}</p>
 <form method=post action="/consent"><input type=hidden name=csrf value="{E(csrf)}">
-<input type=hidden name=lang value={lang}>{consent_checkbox(lang)}
+<input type=hidden name=lang value={lang}>{consent_checkbox(lang)}{eligibility_checkbox(lang)}
 <button class=btn>{t(lang,'同意して続ける','Agree and continue')}</button></form></section>"""
                     self._send(200,layout(lang,"Consent",body,session),"text/html")
                 elif u.path=="/password/forgot":
@@ -442,19 +494,18 @@ def make_handler(db):
                 elif u.path=="/credits":
                     form=""
                     if session:
-                        form=f"""<form method=post action="/checkout-test"><input type=hidden name=csrf value="{E(csrf)}">
+                        form=f"""<form method=post action="/credits/confirm"><input type=hidden name=csrf value="{E(csrf)}">
 <input type=hidden name=lang value={lang}><label>{t(lang,'購入数量','Pack')}<select name=credits>
 <option value=1>1 credit — ¥500</option><option value=12>12 credits — ¥5,000</option></select></label>
-<p class=small>{t(lang,'価格は税込、有効期限は購入から180日、未使用分は購入後14日以内に限り返金可（実費控除の場合あり）。譲渡・換金はできません。','Tax included; valid 180 days; unused credits refundable within 14 days (fees may be deducted). Non-transferable, not redeemable.')}
+<p class=small>{t(lang,'価格は税込、有効期限は発行日から180日間、未使用分は購入後14日以内・手数料控除なしで購入額を返金します。譲渡・換金はできません。次の画面で購入内容を最終確認してから確定します。','Tax included; valid 180 days from issuance; unused credits refunded in full within 14 days of purchase with no fee deduction. Non-transferable, not redeemable. You will confirm the details on the next screen before completing the purchase.')}
  <a href="/legal?lang={lang}">{t(lang,'特定商取引法に基づく表示','Legal notice')}</a> ·
  <a href="/credits/terms?lang={lang}">{t(lang,'クレジット規約','Credit Terms')}</a></p>
-{consent_checkbox(lang,"agree_purchase")}
-<button class=btn>{t(lang,'テスト購入する','Test purchase')}</button></form>"""
+<button class=btn>{t(lang,'購入内容を確認する','Review purchase')}</button></form>"""
                     else:
                         form=f'<a class=btn href="/register?lang={lang}">{t(lang,"登録して参加する","Register to join")}</a>'
                     body=f"""<section class=card><h1>{t(lang,'クレジット購入','Credits')}</h1>
 <ul><li>1 credit: ¥500</li><li>12 credits: ¥5,000</li>
-<li>{t(lang,'有効期限：購入から6か月','Valid for 6 months from purchase')}</li>
+<li>{t(lang,'有効期限：発行日から180日間','Valid for 180 days from issuance')}</li>
 <li>{t(lang,'残高1以上で議論に参加でき、投稿では消費しません','Balance of 1+ enables discussion; posting costs nothing')}</li>
 <li>{t(lang,'新しい研究項目の作成で1クレジット消費します','Starting a research item costs 1 credit')}</li>
 <li>{t(lang,'議論で新規研究に値する投稿が採択されると1クレジットが付与され、次の研究の立ち上げに使えます（自動作成はされません）','A post adopted as new-research-worthy grants 1 credit for starting your next research item (no automatic creation)')}</li>
@@ -489,8 +540,8 @@ def make_handler(db):
                        ("password",t(lang,"パスワード","Password"),"password")],
                       t(lang,"登録する","Register"),session,
                       f"<p>{t(lang,'閲覧だけなら登録は不要です。議論・研究作成には登録とクレジットが必要です。','Registration is not needed to read. Discussion and creating research require an account and credits.')}</p>"
-                      f"<p class=small>{t(lang,'登録には規約への同意が必要です。','Registration requires consent to the terms.')}</p>",
-                      trailing=consent_checkbox(lang)),"text/html")
+                      f"<p class=small>{t(lang,'登録には規約への同意が必要です。本サービスの対象は18歳以上・日本国内在住の方です。','Registration requires consent to the terms. This service is for people aged 18 or over residing in Japan.')}</p>",
+                      trailing=consent_checkbox(lang)+eligibility_checkbox(lang)),"text/html")
                 elif u.path=="/mypage":
                     if not session: return self._redirect(f"/login?lang={lang}")
                     m=P.mypage(db,session["id"])
@@ -524,7 +575,7 @@ def make_handler(db):
 <section class=card><h2>{t(lang,'クレジット内訳（購入分・付与分）','Credit lots (purchased / granted)')}</h2>
 <p>{t(lang,'購入分','Purchased')}: {m.get('balance_by_kind',{}).get('purchase',0)} ·
 {t(lang,'貢献付与分','Granted')}: {m.get('balance_by_kind',{}).get('contribution',0)}</p><ul>{lots or '<li>-</li>'}</ul>
-<p class=meta>{t(lang,'付与クレジットは譲渡・換金不可、有効期限は付与から6か月です。','Granted credits are non-transferable, not redeemable for cash, and valid for 6 months.')}</p></section>
+<p class=meta>{t(lang,'付与クレジットは譲渡・換金不可、有効期限は付与日から180日間です。','Granted credits are non-transferable, not redeemable for cash, and valid for 180 days from the grant date.')}</p></section>
 <section class=card><h2>{t(lang,'貢献評価履歴','Contribution evaluations')}</h2><ul>{evals or '<li>-</li>'}</ul></section>
 <section class=card><h2>{t(lang,'自分が立てた研究項目','My research')}</h2>{research_cards(m['my_research'],lang)}</section>
 <section class=card><h2>{t(lang,'議論参加・貢献履歴','Discussion / contribution history')}</h2><ul>{contrib or '<li>-</li>'}</ul></section>
@@ -627,7 +678,11 @@ def make_handler(db):
                     self._check_csrf(session,form)
                     if form.get("agree_terms",[""])[0]!="1":
                         raise ValueError("consent required")
-                    P.record_consent(db,session["id"],context="consent_page")
+                    if form.get("confirm_eligibility",[""])[0]!="1":
+                        raise ValueError("eligibility confirmation required: "
+                                         "18 or over and residing in Japan")
+                    P.record_consent(db,session["id"],context="consent_page",
+                                     eligibility_confirmed=True)
                     return self._redirect(f"/mypage?lang={lang}")
                 if u.path=="/password/reset":
                     P.reset_password(db,form.get("token",[""])[0],
@@ -640,12 +695,16 @@ def make_handler(db):
                 if u.path=="/register":
                     if form.get("agree_terms",[""])[0]!="1":
                         raise ValueError("consent to terms is required")
+                    if form.get("confirm_eligibility",[""])[0]!="1":
+                        raise ValueError("eligibility confirmation required: "
+                                         "18 or over and residing in Japan")
                     if P.rate_limit_exceeded(db,"register_ip",self._client_ip(),
                                              10,3600,failures_only=False):
                         return self._send(429,{"error":"too many registrations; try again later"})
                     P.record_auth_attempt(db,"register_ip",self._client_ip(),True)
                     pid=P.register(db,form["name"][0],form["email"][0],form["password"][0],lang)
-                    P.record_consent(db,pid,context="register")
+                    P.record_consent(db,pid,context="register",
+                                     eligibility_confirmed=True)
                     if is_json: return self._send(200,{"participant_id":pid})
                     return self._redirect(f"/credits?lang={lang}",self._login_headers(pid))
                 if u.path=="/login":
@@ -661,6 +720,16 @@ def make_handler(db):
                     P.delete_session(db,token)
                     return self._redirect(f"/?lang={lang}",
                                           self._clear_cookie_headers())
+                if u.path=="/credits/confirm":
+                    pid=self._require_self(session,form)
+                    if not P.has_current_consent(db,pid):
+                        return self._redirect(f"/consent?lang={lang}")
+                    credits=int(form["credits"][0])
+                    if credits not in P.PRICES:
+                        raise ValueError("unknown credit pack")
+                    return self._send(200,purchase_confirm_page(
+                        lang,session,form.get("csrf",[""])[0],credits),
+                        "text/html")
                 if u.path=="/checkout-test":
                     pid=self._require_self(session,form)
                     if form.get("agree_purchase",[""])[0]!="1":
@@ -701,6 +770,16 @@ def make_handler(db):
                                         form.get("origin_post_id",[""])[0]))
                     if is_json: return self._send(200,{"proposal_id":prop,"balance":P.balance(db,session["id"])})
                     return self._redirect(f"/research/{prop}?lang={lang}")
+                m=re.fullmatch(r"/research/([^/]+)/re-review",u.path)
+                if m:
+                    if not session: raise PermissionError("login required")
+                    self._check_csrf(session,form)
+                    if not P.has_current_consent(db,session["id"]):
+                        return self._redirect(f"/consent?lang={lang}")
+                    P.request_re_review(db,m.group(1),
+                                        form.get("reason",[""])[0],
+                                        pid=session["id"])
+                    return self._redirect(f"/research/{m.group(1)}?lang={lang}")
                 m=re.fullmatch(r"/research/([^/]+)/posts",u.path)
                 if m:
                     if not session: raise PermissionError("login required")

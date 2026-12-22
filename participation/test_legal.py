@@ -22,7 +22,8 @@ class LegalBase(unittest.TestCase):
         return r.status, dict(r.getheaders()), data
     def login_cookie(self, email="u@example.com", agree=True):
         form = {"name": "U", "email": email, "password": "pw123456", "lang": "ja"}
-        if agree: form["agree_terms"] = "1"
+        if agree:
+            form["agree_terms"] = "1"; form["confirm_eligibility"] = "1"
         self.req("POST", "/register", urlencode(form),
                  {"Content-Type": "application/x-www-form-urlencoded"})
         con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
@@ -42,7 +43,7 @@ class TestLegalPages(LegalBase):
             status, _, body = self.req("GET", path, headers={"Accept": "text/html"})
             self.assertEqual(status, 200, path)
             self.assertIn(needle, body)
-            self.assertIn("第1.0版", body)
+            self.assertIn(f"第{P.LEGAL_VERSIONS['terms']}版", body)
             self.assertIn("2026年12月22日", body)
         status, _, body = self.req("GET", "/", headers={"Accept": "text/html"})
         for href in ("/terms", "/privacy", "/legal", "/credits/terms"):
@@ -85,7 +86,8 @@ class TestConsent(LegalBase):
         self.assertIn("/consent", headers["Location"])
         status, _, _ = self.req(
             "POST", "/consent",
-            urlencode({"csrf": csrf, "lang": "ja", "agree_terms": "1"}),
+            urlencode({"csrf": csrf, "lang": "ja", "agree_terms": "1",
+                       "confirm_eligibility": "1"}),
             {"Content-Type": "application/x-www-form-urlencoded",
              "Cookie": cookie})
         self.assertEqual(status, 303)
@@ -163,6 +165,215 @@ class TestAttachmentValidation(LegalBase):
              "Cookie": cookie})
         self.assertEqual(status, 400)
         self.assertIn("does not match", body)
+
+class TestVersion11(LegalBase):
+    def test_legal_versions_are_1_1(self):
+        self.assertEqual(set(P.LEGAL_VERSIONS.values()), {"1.1"})
+
+    def test_user_with_only_1_0_consent_must_reconsent(self):
+        import sqlite3
+        pid = P.register(self.db, "Old", "v10@example.com", "pw123456")
+        con = sqlite3.connect(self.db)
+        for doc in P.LEGAL_VERSIONS:
+            con.execute("INSERT INTO consent_records VALUES (?,?,?,?,?,?)",
+                        (P.uid(), pid, doc, "1.0", "register", P.now()))
+        con.commit(); con.close()
+        self.assertFalse(P.has_current_consent(self.db, pid))
+        token, csrf = P.create_session(self.db, pid)
+        cookie = f"exmos_session={token}; exmos_csrf={csrf}"
+        for path in ("/mypage", "/credits", "/research/new"):
+            status, headers, _ = self.req(
+                "GET", path, headers={"Accept": "text/html", "Cookie": cookie})
+            self.assertEqual(status, 303, path)
+            self.assertIn("/consent", headers["Location"], path)
+        status, _, body = self.req("GET", "/consent",
+                                   headers={"Accept": "text/html",
+                                            "Cookie": cookie})
+        self.assertEqual(status, 200)
+        self.assertIn("第1.1版", body)
+        self.assertIn("confirm_eligibility", body)
+        status, _, _ = self.req(
+            "POST", "/consent",
+            urlencode({"csrf": csrf, "lang": "ja", "agree_terms": "1",
+                       "confirm_eligibility": "1"}),
+            {"Content-Type": "application/x-www-form-urlencoded",
+             "Cookie": cookie})
+        self.assertEqual(status, 303)
+        self.assertTrue(P.has_current_consent(self.db, pid))
+        self.assertEqual(
+            P.consent_status(self.db, pid)["terms"]["agreed_version"], "1.1")
+
+
+class TestEligibility(LegalBase):
+    def test_register_without_eligibility_rejected(self):
+        status, _, body = self.req(
+            "POST", "/register",
+            urlencode({"name": "U", "email": "e1@example.com",
+                       "password": "pw123456", "lang": "ja",
+                       "agree_terms": "1"}),
+            {"Content-Type": "application/x-www-form-urlencoded"})
+        self.assertEqual(status, 400)
+        self.assertIn("eligibility", body)
+        with self.assertRaises(ValueError):
+            P.authenticate(self.db, "e1@example.com", "pw123456")
+
+    def test_register_records_eligibility_in_consent_context(self):
+        cookie, csrf, pid = self.login_cookie("e2@example.com")
+        import sqlite3
+        contexts = [r[0] for r in sqlite3.connect(self.db).execute(
+            "SELECT context FROM consent_records WHERE participant_id=?",
+            (pid,))]
+        self.assertTrue(any("eligibility:age18+_japan_resident" in c
+                            for c in contexts))
+
+    def test_register_page_shows_eligibility_checkbox(self):
+        status, _, body = self.req("GET", "/register",
+                                   headers={"Accept": "text/html"})
+        self.assertEqual(status, 200)
+        self.assertIn("confirm_eligibility", body)
+        self.assertIn("18歳以上", body)
+        self.assertIn("日本国内", body)
+
+    def test_consent_without_eligibility_rejected(self):
+        # OAuth first-time users land here without any consent record.
+        pid = P.register(self.db, "OAuth", "oauth@example.com", "pw123456")
+        token, csrf = P.create_session(self.db, pid)
+        cookie = f"exmos_session={token}; exmos_csrf={csrf}"
+        status, _, body = self.req(
+            "POST", "/consent",
+            urlencode({"csrf": csrf, "lang": "ja", "agree_terms": "1"}),
+            {"Content-Type": "application/x-www-form-urlencoded",
+             "Cookie": cookie})
+        self.assertEqual(status, 400)
+        self.assertIn("eligibility", body)
+        self.assertFalse(P.has_current_consent(self.db, pid))
+
+
+class TestPurchaseConfirm(LegalBase):
+    def test_two_step_purchase_flow(self):
+        cookie, csrf, pid = self.login_cookie()
+        status, _, body = self.req("GET", "/credits",
+                                   headers={"Accept": "text/html",
+                                            "Cookie": cookie})
+        self.assertEqual(status, 200)
+        self.assertIn('action="/credits/confirm"', body)
+        # Step 1: selection -> final confirmation screen (no charge yet).
+        status, _, body = self.req(
+            "POST", "/credits/confirm",
+            urlencode({"csrf": csrf, "lang": "ja", "credits": "12"}),
+            {"Content-Type": "application/x-www-form-urlencoded",
+             "Cookie": cookie})
+        self.assertEqual(status, 200)
+        for needle in ("購入内容の最終確認", "12 credit", "¥5,000",
+                       "決済完了後ただちにクレジットを発行", "支払方法・支払時期",
+                       "期限を過ぎたクレジットは失効", "本サービス内でのみ利用できます", "発行日から180日間",
+                       "購入後14日以内", "手数料控除なしで購入額を返金",
+                       "テスト環境です。実際の課金は行われません",
+                       'action="/checkout-test"', "agree_purchase"):
+            self.assertIn(needle, body)
+        self.assertEqual(P.balance(self.db, pid), 0)
+        # Confirming without consent is rejected.
+        status, _, _ = self.req(
+            "POST", "/checkout-test",
+            urlencode({"csrf": csrf, "lang": "ja", "credits": "12"}),
+            {"Content-Type": "application/x-www-form-urlencoded",
+             "Cookie": cookie})
+        self.assertEqual(status, 400)
+        self.assertEqual(P.balance(self.db, pid), 0)
+        # With consent the existing checkout-test processing runs.
+        status, _, _ = self.req(
+            "POST", "/checkout-test",
+            urlencode({"csrf": csrf, "lang": "ja", "credits": "12",
+                       "agree_purchase": "1"}),
+            {"Content-Type": "application/x-www-form-urlencoded",
+             "Cookie": cookie})
+        self.assertEqual(status, 303)
+        self.assertEqual(P.balance(self.db, pid), 12)
+
+    def test_confirm_rejects_unknown_pack_and_anonymous(self):
+        cookie, csrf, pid = self.login_cookie()
+        status, _, _ = self.req(
+            "POST", "/credits/confirm",
+            urlencode({"csrf": csrf, "lang": "ja", "credits": "99"}),
+            {"Content-Type": "application/x-www-form-urlencoded",
+             "Cookie": cookie})
+        self.assertEqual(status, 400)
+        status, _, _ = self.req(
+            "POST", "/credits/confirm",
+            urlencode({"csrf": "x", "lang": "ja", "credits": "1"}),
+            {"Content-Type": "application/x-www-form-urlencoded"})
+        self.assertEqual(status, 403)
+
+
+class TestReReview(LegalBase):
+    def _rejected_research(self):
+        cookie, csrf, pid = self.login_cookie()
+        P.checkout_test(self.db, pid, 1)
+        prop = P.create_research(self.db, pid, "記録を削除する提案",
+                                 problem="記録を削除する仕組みを提案する。")
+        P.run_review(self.db, prop,
+                     gemini_transport=lambda p: "判定: 否決")
+        self.assertEqual(P.get_research(self.db, prop)["status"], "rejected")
+        return cookie, csrf, pid, prop
+
+    def test_thread_shows_guidance_and_owner_form(self):
+        cookie, csrf, pid, prop = self._rejected_research()
+        status, _, body = self.req("GET", f"/research/{prop}",
+                                   headers={"Accept": "text/html",
+                                            "Cookie": cookie})
+        self.assertEqual(status, 200)
+        self.assertIn("異議申立て・再審査の申請", body)
+        self.assertIn(f'action="/research/{prop}/re-review"', body)
+        # Anonymous visitors see guidance but no form.
+        status, _, body = self.req("GET", f"/research/{prop}",
+                                   headers={"Accept": "text/html"})
+        self.assertIn("異議申立て・再審査", body)
+        self.assertIn("提案者本人", body)
+        self.assertNotIn(f'action="/research/{prop}/re-review"', body)
+
+    def test_owner_only_once_with_reason(self):
+        cookie, csrf, pid, prop = self._rejected_research()
+        other_cookie, other_csrf, _ = self.login_cookie("other@example.com")
+        status, _, _ = self.req(
+            "POST", f"/research/{prop}/re-review",
+            urlencode({"csrf": other_csrf, "lang": "ja",
+                       "reason": "他人の申請"}),
+            {"Content-Type": "application/x-www-form-urlencoded",
+             "Cookie": other_cookie})
+        self.assertEqual(status, 403)
+        # Empty reason rejected.
+        status, _, _ = self.req(
+            "POST", f"/research/{prop}/re-review",
+            urlencode({"csrf": csrf, "lang": "ja", "reason": "  "}),
+            {"Content-Type": "application/x-www-form-urlencoded",
+             "Cookie": cookie})
+        self.assertEqual(status, 400)
+        # Owner applies once; item returns to awaiting review, reason kept.
+        status, headers, _ = self.req(
+            "POST", f"/research/{prop}/re-review",
+            urlencode({"csrf": csrf, "lang": "ja",
+                       "reason": "追加の根拠を提示する"}),
+            {"Content-Type": "application/x-www-form-urlencoded",
+             "Cookie": cookie})
+        self.assertEqual(status, 303)
+        item = P.get_research(self.db, prop)
+        self.assertEqual(item["status"], "submitted")
+        self.assertTrue(item["re_review_used"])
+        self.assertEqual(item["re_review_reason"], "追加の根拠を提示する")
+        # Rejected again -> second request refused, thread says so.
+        P.run_review(self.db, prop,
+                     gemini_transport=lambda p: "判定: 否決")
+        status, _, _ = self.req(
+            "POST", f"/research/{prop}/re-review",
+            urlencode({"csrf": csrf, "lang": "ja", "reason": "二度目"}),
+            {"Content-Type": "application/x-www-form-urlencoded",
+             "Cookie": cookie})
+        self.assertEqual(status, 400)
+        status, _, body = self.req("GET", f"/research/{prop}",
+                                   headers={"Accept": "text/html",
+                                            "Cookie": cookie})
+        self.assertIn("再審査は申請済みです（再審査は1回まで）", body)
+
 
 if __name__ == "__main__":
     unittest.main()

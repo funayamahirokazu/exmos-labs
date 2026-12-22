@@ -196,7 +196,8 @@ class TestHttpSecurity(unittest.TestCase):
     def login_cookie(self, email="u@example.com"):
         self.req("POST", "/register",
                  urlencode({"name": "U", "email": email, "password": "pw",
-                            "lang": "ja", "agree_terms": "1"}),
+                            "lang": "ja", "agree_terms": "1",
+                            "confirm_eligibility": "1"}),
                  {"Content-Type": "application/x-www-form-urlencoded"})
         con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         con.request("POST", "/login",

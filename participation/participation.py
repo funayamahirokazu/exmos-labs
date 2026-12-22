@@ -6,14 +6,19 @@ review and human approval. Purchase amount never affects review.
 """
 import base64, hashlib, hmac, json, os, secrets, sqlite3, sys, uuid
 from datetime import datetime, timezone, timedelta
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "memory_hub"))
 import memory_hub as mh
+import pii_mask
 
 PRICES = {1: 500, 12: 5000}  # credits -> JPY
 # Legal documents (docs/legal/*.md). Bump the version when a document
 # changes; users are then asked to consent again on next login.
-LEGAL_VERSIONS = {"terms": "1.0", "privacy": "1.0",
-                  "tokushoho": "1.0", "credits": "1.0"}
+# v1.1 (expert primary review): 18+/Japan-resident eligibility, refund
+# without fee deduction, no AI training use, PII masking before external
+# AI review, objection/re-review procedure, purchase confirmation screen.
+LEGAL_VERSIONS = {"terms": "1.1", "privacy": "1.1",
+                  "tokushoho": "1.1", "credits": "1.1"}
 REVIEW_ITEMS = ["独創性", "実装可能性", "市場価値", "AI性能", "ExMOS適合性", "現理性"]
 POINTS_ACCEPTED = 10
 
@@ -107,7 +112,8 @@ def init(db=mh.DB_DEFAULT):
                      ("review_reason","TEXT DEFAULT ''"),
                      ("review_started_at","TEXT DEFAULT ''"),
                      ("origin_proposal_id","TEXT DEFAULT ''"),
-                     ("origin_post_id","TEXT DEFAULT ''")]:
+                     ("origin_post_id","TEXT DEFAULT ''"),
+                     ("re_review_reason","TEXT DEFAULT ''")]:
         if col not in cols:
             con.execute(f"ALTER TABLE proposals ADD COLUMN {col} {decl}")
     con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_proposals_idempotency "
@@ -451,19 +457,27 @@ def review_precedent(db, title, body):
             "rebuttal": ""}
 
 def review_gemini(title, body, transport=None):
-    """External AI reviewer. Non-confidential proposals only."""
+    """External AI reviewer. Non-confidential proposals only. Personal
+    information patterns are masked before sending (privacy policy v1.1);
+    the replacement count is recorded in the review rationale."""
     prompt = ("次のExMOS提案を、独創性/実装可能性/市場価値/AI性能/ExMOS適合性/現理性の6項目で"
               "各1-5点で採点し、最後に「判定: 可決」か「判定: 否決」と根拠を述べてください。\n"
               f"題名: {title}\n本文: {body}")
-    if transport:
-        text = transport(prompt)
-    else:
-        sys.path.insert(0, os.path.expanduser("~/workspace/custom-connectors/custom.gemini/bin"))
-        from gemini_generate import generate
-        text = generate(prompt)["text"]
+    prompt, masked = pii_mask.mask_pii(prompt)
+    try:
+        if transport:
+            text = transport(prompt)
+        else:
+            sys.path.insert(0, os.path.expanduser("~/workspace/custom-connectors/custom.gemini/bin"))
+            from gemini_generate import generate
+            text = generate(prompt)["text"]
+    except Exception as e:
+        raise RuntimeError(f"{e} (pii_masked={masked})") from e
     verdict = "accept" if "可決" in text and "否決" not in text.split("判定")[-1] else "reject"
+    rationale = text[:1000] + f"\n[個人情報マスキング: {masked}件を置換して外部AIへ送信]"
     return {"reviewer": "gemini", "scores": {item: 3 for item in REVIEW_ITEMS},
-            "verdict": verdict, "rationale": text[:1000], "rebuttal": ""}
+            "verdict": verdict, "rationale": rationale, "rebuttal": "",
+            "pii_masked": masked}
 
 def run_review(db, prop_id, gemini_transport=None):
     init(db); con = mh.connect(db)
@@ -504,11 +518,23 @@ def run_review(db, prop_id, gemini_transport=None):
             "reason": reason, "reviews": reviewers,
             "contributions": contributions}
 
-def request_re_review(db, prop_id, reason):
+def request_re_review(db, prop_id, reason, pid=None):
+    """Objection / re-review (terms v1.1): the proposer may request one
+    re-review of a rejected/held research item, stating the grounds.
+    The item returns to 'submitted' (awaiting review). One time only."""
+    reason = (reason or "").strip()
+    if not reason: raise ValueError("re-review reason required")
     init(db); con = mh.connect(db)
-    row = con.execute("SELECT status,re_review_used FROM proposals WHERE id=?", (prop_id,)).fetchone()
-    if not row or row[0] not in ("rejected","hold") or row[1]: con.close(); raise ValueError("re-review not available")
-    con.execute("UPDATE proposals SET status='submitted', re_review_used=1 WHERE id=?", (prop_id,))
+    row = con.execute("SELECT participant_id,status,re_review_used FROM proposals WHERE id=?",
+                      (prop_id,)).fetchone()
+    if not row: con.close(); raise ValueError("research not found")
+    if pid is not None and row[0] != pid:
+        con.close(); raise PermissionError("only the proposer may request re-review")
+    if row[1] not in ("rejected", "hold") or row[2]:
+        con.close(); raise ValueError("re-review not available")
+    con.execute("UPDATE proposals SET status='submitted', re_review_used=1, "
+                "re_review_reason=?, updated_at=? WHERE id=?",
+                (reason, now(), prop_id))
     con.commit(); con.close(); return True
 
 def ranking(db):
@@ -643,12 +669,12 @@ def _research_dict(con,r):
       "created_at":r[7],"problem":r[8] or "","hypothesis":r[9] or "",
       "grounds":r[10] or "","goal":r[11] or "","verification_request":r[12] or "",
       "discussion_ends_at":r[13] or "","updated_at":r[14] or r[7],
-      "participant":r[15],"review_reason":(r[16] if len(r)>16 else "") or "","origin_proposal_id":(r[17] if len(r)>17 else "") or "","origin_post_id":(r[18] if len(r)>18 else "") or "","post_count":post_count or 0,
+      "participant":r[15],"review_reason":(r[16] if len(r)>16 else "") or "","origin_proposal_id":(r[17] if len(r)>17 else "") or "","origin_post_id":(r[18] if len(r)>18 else "") or "","re_review_used":bool(r[19]) if len(r)>19 else False,"re_review_reason":(r[20] if len(r)>20 else "") or "","post_count":post_count or 0,
       "participant_count":participants or 0,"last_activity":last or r[14] or r[7]}
 
 _RESEARCH_SELECT="""SELECT pr.id,pr.participant_id,pr.title,pr.body,pr.public_consent,
  pr.status,pr.reflected,pr.created_at,pr.problem,pr.hypothesis,pr.grounds,pr.goal,
- pr.verification_request,pr.discussion_ends_at,pr.updated_at,p.name,pr.review_reason,pr.origin_proposal_id,pr.origin_post_id
+ pr.verification_request,pr.discussion_ends_at,pr.updated_at,p.name,pr.review_reason,pr.origin_proposal_id,pr.origin_post_id,pr.re_review_used,COALESCE(pr.re_review_reason,'')
  FROM proposals pr JOIN participants p ON p.id=pr.participant_id"""
 
 def list_research(db, filter_name="discussing"):
@@ -821,17 +847,23 @@ def _contribution_scores(post):
     return out
 
 def _gemini_contribution(post, transport):
+    """External AI contribution review. Personal information patterns are
+    masked before sending; returns (verdicts, text, masked_count)."""
     prompt=("次の研究議論投稿を、新規研究に値するか／有効な反証か／"
             "信頼できる証拠かの3区分で判定し、各行に"
             "「新規研究: 可決」等の形式で述べてください。購入履歴は考慮しません。\n"
             f"分類: {post['category_label']}\n本文: {post['body']}\n"
             f"証拠URL: {post.get('evidence_url','')}")
-    if transport:
-        text=transport(prompt)
-    else:
-        sys.path.insert(0, os.path.expanduser("~/workspace/custom-connectors/custom.gemini/bin"))
-        from gemini_generate import generate
-        text=generate(prompt)["text"]
+    prompt,masked=pii_mask.mask_pii(prompt)
+    try:
+        if transport:
+            text=transport(prompt)
+        else:
+            sys.path.insert(0, os.path.expanduser("~/workspace/custom-connectors/custom.gemini/bin"))
+            from gemini_generate import generate
+            text=generate(prompt)["text"]
+    except Exception as e:
+        raise RuntimeError(f"{e} (pii_masked={masked})") from e
     verdicts={}
     for key,label in [("new_research","新規研究"),("refutation","反証"),
                       ("evidence","証拠")]:
@@ -841,7 +873,7 @@ def _gemini_contribution(post, transport):
         elif "可決" in text and "否決" not in text: verdicts[key]="accept"
         elif "否決" in text and "可決" not in text: verdicts[key]="reject"
         else: verdicts[key]="abstain"
-    return verdicts, text[:1000]
+    return verdicts, text[:1000], masked
 
 def evaluate_contributions(db, prop_id, gemini_transport=None, review_batch_id=None):
     """AI-3 panel evaluates each human post in 3 independent categories.
@@ -859,10 +891,11 @@ def evaluate_contributions(db, prop_id, gemini_transport=None, review_batch_id=N
         scores=_contribution_scores(post)
         duplicate=len(bodies.get(post["body"].strip(),[]))>1
         gemini={"new_research":"abstain","refutation":"abstain","evidence":"abstain"}
-        gemini_text=""
+        gemini_text=""; pii_masked=0
         if any(v[0] for v in scores.values()) and not duplicate:
             try:
-                gemini,gemini_text=_gemini_contribution(post,gemini_transport)
+                gemini,gemini_text,pii_masked=_gemini_contribution(post,gemini_transport)
+                gemini_text+=f"\n[個人情報マスキング: {pii_masked}件を置換して外部AIへ送信]"
             except Exception as e:
                 gemini_text=f"外部AI審査を実行できなかった: {e}"
         total_points=0
@@ -906,7 +939,8 @@ def evaluate_contributions(db, prop_id, gemini_transport=None, review_batch_id=N
                             "(?,?,?,?,?,?,?,?,?,?,?,?)",
                             (eval_id,prop_id,post["id"],post["participant_id"],
                              category,verdict,awarded,0,rationale,
-                             json.dumps({"votes":votes,"gemini":gemini_text},
+                             json.dumps({"votes":votes,"gemini":gemini_text,
+                                         "pii_masked":pii_masked},
                                         ensure_ascii=False),batch,now()))
                 con.commit()
             except Exception:
@@ -1414,9 +1448,15 @@ def linked_providers(db, pid):
             for r in rows]
 
 # ---- Legal consent records ----
-def record_consent(db, pid, documents=None, context=""):
+def record_consent(db, pid, documents=None, context="",
+                   eligibility_confirmed=False):
     """Record consent to the current version of each legal document.
-    Append-only; re-consent after a version bump adds new rows."""
+    Append-only; re-consent after a version bump adds new rows.
+    eligibility_confirmed records the v1.1 self-declaration that the
+    participant is 18 or over and residing in Japan (in context)."""
+    if eligibility_confirmed:
+        context = (context + ";" if context else "") + \
+            "eligibility:age18+_japan_resident"
     documents = documents or list(LEGAL_VERSIONS)
     init(db); con = mh.connect(db)
     for doc in documents:
