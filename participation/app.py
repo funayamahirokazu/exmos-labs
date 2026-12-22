@@ -47,6 +47,13 @@ input,textarea,select{width:100%;padding:11px;border:1px solid #b8c4d2;border-ra
 label{font-weight:650}.post{border-left:6px solid #94a3b8}.important{background:#fff8db}
 .ai{border-left-color:#7c3aed;background:#f7f2ff}.small{font-size:14px}.warn{background:#fff3cd;border-color:#f2b705}
 :focus-visible{outline:3px solid #f2b705;outline-offset:2px}table{width:100%;border-collapse:collapse}
+.fold{padding:0;overflow:hidden}.fold>summary{cursor:pointer;list-style:none;padding:16px 20px;
+font-weight:700;font-size:17px;display:flex;align-items:center;gap:10px;min-height:52px}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"▸";margin-left:auto;color:#5b6b7c;font-size:15px;flex:none}
+.fold[open]>summary::after{content:"▾"}
+.fold>summary:hover{background:#eef3f9}.fold .fold-body{padding:2px 20px 18px}
+.fold.post>summary{font-size:15px;padding:13px 18px}.fold.post .fold-body{padding:2px 18px 14px}
 td,th{padding:8px;border-bottom:1px solid #e2e8f0;text-align:left}@media(max-width:640px){main{padding:14px 10px 40px}.hero{padding:28px 20px}}
 """
 
@@ -93,18 +100,27 @@ Vision: {t(lang,"知性を発見し、知性を理解し、知性を育て、未
 <a href="/privacy?lang={lang}">{t(lang,"プライバシーポリシー","Privacy")}</a> ·
 <a href="/legal?lang={lang}">{t(lang,"特定商取引法に基づく表示","Legal notice")}</a> ·
 <a href="/credits/terms?lang={lang}">{t(lang,"クレジット規約","Credit terms")}</a></p></footer>
-</main></body></html>"""
+</main><script>
+// Open a collapsed thread/post when linked directly (e.g. #post-<id>).
+function openHashTarget(){{var id=location.hash.slice(1);if(!id)return;
+var el=document.getElementById(decodeURIComponent(id));
+while(el){{if(el.tagName==='DETAILS')el.open=true;el=el.parentElement;}}}}
+addEventListener('hashchange',openHashTarget);openHashTarget();
+</script></body></html>"""
 
 def research_cards(items,lang):
     if not items: return f"<div class=card>{t(lang,'該当する研究はまだありません。','No research items yet.')}</div>"
     out=[]
     for x in items:
         summary=(x["problem"] or x["body"])[:180]
-        out.append(f"""<article class=card><span class=badge>{E(status_label(x['status'],lang))}</span>
-<h3><a href="/research/{x['id']}?lang={lang}">{E(x['title'])}</a></h3><p>{E(summary)}</p>
+        # Collapsed by default: only the title is visible until tapped.
+        out.append(f"""<details class="card fold"><summary>{E(x['title'])}</summary>
+<div class=fold-body><span class=badge>{E(status_label(x['status'],lang))}</span>
+<p>{E(summary)}</p>
 <p class=meta>{t(lang,'提案者','Proposer')}: {E(x['participant'])} · {t(lang,'参加人数','Participants')}: {x['participant_count']}
 · {t(lang,'投稿数','Posts')}: {x['post_count']} · {t(lang,'最終更新','Updated')}: {E(x['last_activity'][:16].replace('T',' '))}
-· {t(lang,'審査','Review')}: {E(status_label(x['status'],lang))}</p></article>""")
+· {t(lang,'審査','Review')}: {E(status_label(x['status'],lang))}</p>
+<a class=btn href="/research/{x['id']}?lang={lang}">{t(lang,'スレッドを開く','Open thread')}</a></div></details>""")
     return "".join(out)
 
 def top_page(db,lang,session,filter_name="discussing",query=""):
@@ -127,7 +143,8 @@ def top_page(db,lang,session,filter_name="discussing",query=""):
 <form method=get action="/research"><input type=hidden name=lang value={lang}>
 <label>{t(lang,'研究を検索','Search research')}<input name=q value="{E(query)}" placeholder="{t(lang,'キーワード','Keyword')}"></label>
 <button class=btn>{t(lang,'検索','Search')}</button></form>
-<nav class=filters aria-label="filters">{filters}</nav>{research_cards(items,lang)}"""
+<nav class=filters aria-label="filters">{filters}</nav>
+<p class=meta>{t(lang,'題名をタップすると詳細が開きます。','Tap a title to expand its details.')}</p>{research_cards(items,lang)}"""
     return layout(lang,t(lang,"研究トップ","Research"),body,session)
 
 EVAL_LABEL={"new_research":("新規研究に値する投稿","New-research-worthy"),
@@ -167,16 +184,18 @@ def post_html(post,lang,session,csrf,evals=None):
 <form method=post action="/posts/{post['id']}/edit"><input type=hidden name=csrf value="{E(csrf)}">
 <input type=hidden name=lang value={lang}><textarea name=body required>{E(post['body'])}</textarea>
 <button class=btn>{t(lang,'編集を保存','Save edit')}</button></form></details>"""
-    return f"""<article class="card post {'important' if post['important'] or post['category'] in ('refutation','evidence') else ''}"
+    # Collapsed by default: category/author/date only, tap to read.
+    return f"""<details class="card post fold {'important' if post['important'] or post['category'] in ('refutation','evidence') else ''}"
 style="border-left-color:{color}" id="post-{post['id']}">
-<p><span class=badge>{icon} {E(label)}</span> <strong>{E(post['author'])}</strong>
+<summary><span class=badge>{icon} {E(label)}</span> <strong>{E(post['author'])}</strong>
 <span class=badge>{'AI' if post['author_type']=='ai' else (t(lang,'初期投稿','Initial post') if post['author_type']=='system' else t(lang,'人間','Human'))}</span>
-<span class=meta>{E(post['created_at'][:16].replace('T',' '))}</span></p>
+<span class=meta>{E(post['created_at'][:16].replace('T',' '))}</span></summary>
+<div class=fold-body>
 <p>{E(post['body']).replace(chr(10),'<br>')}</p>{evidence}{provenance}
 <p class=meta>{('↩ '+t(lang,'返信先','Reply to')+f' <a href="#post-{E(post["parent_id"])}">{E(post["parent_id"])}</a>') if post['parent_id'] else ''}
 {('❝ '+t(lang,'引用','Quote')+f' <a href="#post-{E(post["quote_post_id"])}">{E(post["quote_post_id"])}</a>') if post['quote_post_id'] else ''}
 · <a href="?lang={lang}&parent={post['id']}&quote={post['id']}#post-form">{t(lang,'引用して返信','Quote & reply')}</a></p>
-{('<details><summary>'+t(lang,'編集履歴','Edit history')+'</summary><ul>'+edits+'</ul></details>') if edits else ''}{eval_html(evals or [],lang)}{edit_form}</article>"""
+{('<details><summary>'+t(lang,'編集履歴','Edit history')+'</summary><ul>'+edits+'</ul></details>') if edits else ''}{eval_html(evals or [],lang)}{edit_form}</div></details>"""
 
 def thread_page(db,lang,session,csrf,item,q):
     evals_by_post={}
@@ -185,9 +204,9 @@ def thread_page(db,lang,session,csrf,item,q):
     posts="".join(post_html(p,lang,session,csrf,evals_by_post.get(p["id"],[]))
                   for p in item["posts"]) or \
         f"<div class=card>{t(lang,'まだ投稿はありません。','No posts yet.')}</div>"
-    reviews="".join(f"""<article class="card post ai"><p><span class=badge>AI</span>
-<strong>{E(r['reviewer'])}</strong> · {E(r['verdict'])} · <span class=meta>{E(r['created_at'][:16])}</span></p>
-<p>{E(r['rationale'])}</p><p class=meta>{E(json.dumps(r['scores'],ensure_ascii=False))}</p></article>"""
+    reviews="".join(f"""<details class="card post fold ai"><summary><span class=badge>AI</span>
+<strong>{E(r['reviewer'])}</strong> · {E(r['verdict'])} · <span class=meta>{E(r['created_at'][:16])}</span></summary>
+<div class=fold-body><p>{E(r['rationale'])}</p><p class=meta>{E(json.dumps(r['scores'],ensure_ascii=False))}</p></div></details>"""
                     for r in item["reviews"])
     if session and session["balance"]>=1:
         cats="".join(f'<option value="{k}">{CAT_STYLE[k][0]} {E(CAT_EN[k] if lang=="en" else v)}</option>'
@@ -487,15 +506,17 @@ def make_handler(db):
                     cards=[]
                     for x in ledger:
                         item=P.get_research(db,x["id"])
-                        cards.append(f"""<article class=card><span class=badge>{E(status_label(x['status'],lang))}</span>
-<h3><a href="/research/{x['id']}?lang={lang}">{E(x['title'])}</a></h3><p>{E(x['problem'] or x['body'])}</p>
+                        cards.append(f"""<details class="card fold"><summary>{E(x['title'])}</summary>
+<div class=fold-body><span class=badge>{E(status_label(x['status'],lang))}</span>
+<p>{E(x['problem'] or x['body'])}</p>
 <p><strong>{t(lang,'議論の要約','Discussion summary')}:</strong> {E(' / '.join(p['body'][:120] for p in x['posts'][:3]))}</p>
 <p><strong>{t(lang,'重要な反証・証拠','Key refutations / evidence')}:</strong> {E(' / '.join(p['body'][:120] for p in x['important_posts'][:3]))}</p>
 <p><strong>{t(lang,'審査結果・理由','Review result / reason')}:</strong> {E(status_label(x['status'],lang))} {E(item.get('review_reason','') if item else '')}</p>
 <ul>{''.join('<li>AI '+E(r['reviewer'])+': '+E(r['verdict'])+' — '+E(r['rationale'][:300])+'</li>' for r in x['reviews'])}</ul>
 <p><strong>{t(lang,'投稿単位の貢献評価','Per-post contribution evaluations')}:</strong></p>
 {eval_html(x.get('contribution_evaluations',[]),lang) or '<p class=meta>-</p>'}
-<p class=meta>{t(lang,'関連研究','Related')}: {E(', '.join(r['title'] for r in P.related_research(db,x['id'],3)))}</p></article>""")
+<p class=meta>{t(lang,'関連研究','Related')}: {E(', '.join(r['title'] for r in P.related_research(db,x['id'],3)))}</p>
+<a class=btn href="/research/{x['id']}?lang={lang}">{t(lang,'スレッドを開く','Open thread')}</a></div></details>""")
                     self._send(200,layout(lang,t(lang,"研究台帳","Research ledger"),
                         f"<h1>{t(lang,'研究台帳','Research ledger')}</h1><p>{t(lang,'採用されなかった研究も削除せず、将来の研究につながるよう保存・検索できます。','Research that was not accepted is kept and searchable for future work.')}</p>"
                         +("".join(cards) or f"<div class=card>{t(lang,'審査完了した研究はまだありません。','No reviewed research yet.')}</div>"),session),"text/html")
