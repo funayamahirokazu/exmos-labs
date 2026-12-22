@@ -81,8 +81,10 @@ Render Free Web Serviceへ一時デプロイして検証する。本番公開で
 - 本番決済は有効化しない。
 
 ### 手順
-1. Renderアカウントを作成（GitHub連携、カード不要）し、privateリポジトリ
-   `exmos-labs` への接続を許可してBlueprintからサービスを作成する。
+1. Renderアカウントを作成（GitHub連携）し、privateリポジトリ
+   `exmos-labs` への接続を許可してサービスを作成する。
+   （実施時は新規アカウントの本人確認カード登録が必須で、
+   BlueprintではなくWeb Service手動作成になった。下記完了記録参照。）
 2. Renderの環境変数画面へ次を直接入力する（チャットやリポジトリに書かない）。
    - `EXMOS_GOOGLE_CLIENT_ID` / `EXMOS_GOOGLE_CLIENT_SECRET`
    - `EXMOS_GITHUB_CLIENT_ID` / `EXMOS_GITHUB_CLIENT_SECRET`
@@ -103,3 +105,29 @@ Render Free Web Serviceへ一時デプロイして検証する。本番公開で
 - チャットで受け渡ししたGoogle/GitHubのシークレットは両方再発行し、
   新しい値は設定画面へ直接入れる。GitHub側の旧Client Secretは削除する。
 - GitHubのコールバックURLを元の値へ戻す。
+
+## 実ログイン検証の完了（2026-12-22）
+
+2026-12-22、Render Free Web Service `exmos-labs-verify`
+（https://exmos-labs-verify.onrender.com ）へデプロイし
+（commit `7bb92ca`）、Google／GitHub両方のコールバックURL登録と
+環境変数設定を行ったうえで、舩山本人が両プロバイダで実ログインに
+成功したことを確認した（同日16:05 JST、舩山の報告による）。
+これにより外部アカウントログインは実装・実ログイン検証まで完了した。
+
+実施時に判明した点:
+- Render新規アカウントでは、無料プランでも本人確認として
+  カード登録が必須だった（$1の一時的な与信確認で、請求ではないと
+  表示された）。カード登録は舩山本人が行った。
+- Blueprint作成でも同様にカード本人確認が必須だったため、
+  Blueprintは使わずWeb Serviceを手動作成した
+  （Python 3、Freeプラン、起動コマンド `python3 participation/app.py`）。
+  `render.yaml` は定義として残す。
+- 検証用DBは空の `/tmp/exmos_verify.db` を使い、Memory Hub本体データは
+  持ち込んでいない。管理画面はトークン未設定で503のまま。
+  本番決済は有効化していない。
+
+未実施の後始末（舩山の判断待ち）:
+- Renderサービスの停止・削除。
+- Google／GitHub両シークレットの再発行と、GitHub旧Client Secretの削除。
+- GitHubのコールバックURLを検証前の値へ戻すこと。

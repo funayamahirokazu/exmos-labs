@@ -132,6 +132,10 @@
 - 外部ログイン: Google（OIDC、PKCE・state・nonce検証）と
   GitHub（OAuth、state検証）。同一メールでも自動統合せず、
   連携はログイン済み状態での明示操作のみ。
+  2026-12-22にRender検証サイト（exmos-labs-verify）で舩山本人が
+  Google／GitHub両方の実ログインに成功し、検証まで完了した
+  （詳細は docs/OAUTH_LOGIN_SETUP.md）。Renderサービスの停止と
+  シークレット再発行は舩山の判断待ち。
 
 残る本番前必須事項: 資金決済法該当性の専門家確認、利用規約・
 プライバシーポリシー整備と同意フロー、特商法表示確定、返金条件確認、
