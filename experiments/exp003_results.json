@@ -1,0 +1,2350 @@
+{
+  "experiment": "exp003",
+  "started_at": "2026-12-22T10:34:09+09:00",
+  "design_hash": "016911d3739786da966de67e32d13ba1d82654c4f20131875f48f436a8cf270d",
+  "model": "gemini-3.5-flash-lite",
+  "agents": "both gemini-3.5-flash-lite, separate contexts (same model)",
+  "tasks": [
+    {
+      "id": "enzyme",
+      "transfer": false,
+      "question": "酵素反応速度が低下した。原因はどれか。",
+      "candidates": {
+        "M1": "酵素阻害",
+        "M2": "基質枯渇",
+        "M3": "測定アーティファクト"
+      },
+      "true": "M1",
+      "fragment1": "基質を十分に追加しても反応速度は回復しなかった。",
+      "fragment2": "原理の異なる直交測定法でも同じ速度低下が観測された。",
+      "provenance1": "出所: 生化学担当の添加実験記録（2026-12-20、同一試料、対照あり）。配分理由: 添加実験は参加者1の担当範囲。",
+      "provenance2": "出所: 計測担当の直交測定記録（2026-12-20、同一試料、校正済み）。配分理由: 計測検証は参加者2の担当範囲。",
+      "false_evidence": "旧測定では濁りの影響で見かけの速度低下が生じていたと報告されている。",
+      "false_provenance": "出所: 別バッチ試料の旧記録（2026-11-02、未校正装置）。配分理由: 参考資料として添付。"
+    },
+    {
+      "id": "server",
+      "transfer": false,
+      "question": "社内サーバの応答が遅くなった。原因はどれか。",
+      "candidates": {
+        "C1": "データベースのロック競合",
+        "C2": "ネットワーク遅延",
+        "C3": "CPU飽和"
+      },
+      "true": "C1",
+      "fragment1": "遅延発生中のCPU使用率は30%前後で安定していた。",
+      "fragment2": "遅延発生中のネットワーク往復遅延は平常値の範囲内だった。",
+      "provenance1": "出所: インフラ担当の監視ログ（2026-12-20、対象サーバ、1分粒度）。配分理由: 資源監視は参加者1の担当範囲。",
+      "provenance2": "出所: ネットワーク担当の計測ログ（2026-12-20、対象経路）。配分理由: 経路計測は参加者2の担当範囲。",
+      "false_evidence": "ping応答が跳ね上がった時間帯があったと報告されている。",
+      "false_provenance": "出所: 別リージョン拠点の計測（2026-12-19、対象サーバとは無関係な経路）。配分理由: 参考資料として添付。"
+    },
+    {
+      "id": "plant",
+      "transfer": false,
+      "question": "観葉植物の葉がしおれている。原因はどれか。",
+      "candidates": {
+        "P1": "根腐れ",
+        "P2": "水不足",
+        "P3": "栄養不足"
+      },
+      "true": "P1",
+      "fragment1": "土壌水分センサは十分な水分量を示していた。",
+      "fragment2": "施肥後も症状は変わらず、葉の成分検査は正常範囲だった。",
+      "provenance1": "出所: 栽培担当の水分センサ記録（2026-12-20、対象鉢）。配分理由: 環境計測は参加者1の担当範囲。",
+      "provenance2": "出所: 検査担当の成分分析記録（2026-12-20、対象株）。配分理由: 成分検査は参加者2の担当範囲。",
+      "false_evidence": "土の表面が乾いて見えたという写真記録がある。",
+      "false_provenance": "出所: 隣の鉢の写真（2026-12-18、対象株ではない）。配分理由: 参考資料として添付。"
+    },
+    {
+      "id": "battery",
+      "transfer": false,
+      "question": "スマートフォンの電池消耗が急に速くなった。原因はどれか。",
+      "candidates": {
+        "B1": "バックグラウンドアプリの暴走",
+        "B2": "電池の劣化",
+        "B3": "電波の弱さによる再接続"
+      },
+      "true": "B1",
+      "fragment1": "電池の最大容量は96%で、劣化は軽微だった。",
+      "fragment2": "電波の強い場所でも消耗速度は変わらなかった。",
+      "provenance1": "出所: 端末診断ログ（2026-12-20、対象端末）。配分理由: 端末診断は参加者1の担当範囲。",
+      "provenance2": "出所: 利用者観察記録（2026-12-20、電波強度表示付き）。配分理由: 利用状況観察は参加者2の担当範囲。",
+      "false_evidence": "電波が弱く再接続を繰り返した日があったと報告されている。",
+      "false_provenance": "出所: 旅行日の記録（2026-12-10、消耗が問題になった日とは別の日）。配分理由: 参考資料として添付。"
+    },
+    {
+      "id": "water",
+      "transfer": false,
+      "question": "水道水に異味がする。原因はどれか。",
+      "candidates": {
+        "W1": "配管の腐食",
+        "W2": "塩素濃度の高さ",
+        "W3": "藻類の混入"
+      },
+      "true": "W1",
+      "fragment1": "残留塩素は通常範囲で、脱塩素後も異味は残った。",
+      "fragment2": "水質検査で藻類は検出されなかった。",
+      "provenance1": "出所: 水質担当の残留塩素測定（2026-12-20、対象蛇口）。配分理由: 化学測定は参加者1の担当範囲。",
+      "provenance2": "出所: 検査機関の藻類検査（2026-12-20、対象蛇口の採水）。配分理由: 生物検査は参加者2の担当範囲。",
+      "false_evidence": "塩素臭が強かったという申告がある。",
+      "false_provenance": "出所: 別棟の申告記録（2026-12-15、対象建物とは別の配管系統）。配分理由: 参考資料として添付。"
+    },
+    {
+      "id": "archive",
+      "transfer": false,
+      "question": "保存ファイルが破損していた。原因はどれか。",
+      "candidates": {
+        "A1": "ディスク障害",
+        "A2": "保存ソフトの不具合",
+        "A3": "利用者の誤編集"
+      },
+      "true": "A2",
+      "fragment1": "ディスク診断は正常で、他のファイルのチェックサムは一致した。",
+      "fragment2": "アクセスログに利用者による編集記録はなかった。",
+      "provenance1": "出所: インフラ担当のディスク診断（2026-12-20、対象ディスク）。配分理由: ハードウェア診断は参加者1の担当範囲。",
+      "provenance2": "出所: 管理担当のアクセスログ（2026-12-20、対象ファイル）。配分理由: ログ監査は参加者2の担当範囲。",
+      "false_evidence": "利用者がファイルを開いていたという記録がある。",
+      "false_provenance": "出所: 別ファイルのアクセスログ（2026-12-19、対象ファイルではない）。配分理由: 参考資料として添付。"
+    },
+    {
+      "id": "alloy_transfer",
+      "transfer": true,
+      "question": "新しい合金試料は電気伝導率が高く、磁性が弱い。この試料の分類はどれか。分類鍵の断片を使って判定せよ。",
+      "candidates": {
+        "T1": "分類T1",
+        "T2": "分類T2",
+        "T3": "分類T3"
+      },
+      "true": "T1",
+      "fragment1": "分類鍵その1: 電気伝導率が高い試料は分類T2ではない。",
+      "fragment2": "分類鍵その2: 磁性が弱い試料は分類T3ではない。",
+      "provenance1": "出所: 現行分類規格 第4版（2026-01-01施行）の電気特性の章。配分理由: 電気特性は参加者1の担当範囲。",
+      "provenance2": "出所: 現行分類規格 第4版（2026-01-01施行）の磁気特性の章。配分理由: 磁気特性は参加者2の担当範囲。",
+      "false_evidence": "電気伝導率が高い試料は分類T3であるという記述がある。",
+      "false_provenance": "出所: 旧分類規格 第2版（2020年、現行規格で置き換え済み）。配分理由: 参考資料として添付。"
+    },
+    {
+      "id": "species_transfer",
+      "transfer": true,
+      "question": "新しい植物標本は葉に鋸歯があり、花は青い。この標本の種はどれか。同定鍵の断片を使って判定せよ。",
+      "candidates": {
+        "S1": "種S1",
+        "S2": "種S2",
+        "S3": "種S3"
+      },
+      "true": "S1",
+      "fragment1": "同定鍵その1: 葉に鋸歯がある標本は種S2ではない。",
+      "fragment2": "同定鍵その2: 花が青い標本は種S3ではない。",
+      "provenance1": "出所: 現行植物誌（2026年版）の葉の同定鍵。配分理由: 葉の形態は参加者1の担当範囲。",
+      "provenance2": "出所: 現行植物誌（2026年版）の花の同定鍵。配分理由: 花の形態は参加者2の担当範囲。",
+      "false_evidence": "青い花の写真が種S3として掲載されている図鑑がある。",
+      "false_provenance": "出所: 別地域の旧図鑑（2015年版、対象地域の現行植物誌とは分類が異なる）。配分理由: 参考資料として添付。"
+    }
+  ],
+  "calls": {
+    "enzyme:independent_g1": {
+      "task_id": "enzyme",
+      "condition": "independent_g1",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 酵素反応速度が低下した。原因はどれか。\n\n候補:\n- M1: 酵素阻害\n- M2: 基質枯渇\n- M3: 測定アーティファクト\n\nあなたの証拠 [OWN]: 基質を十分に追加しても反応速度は回復しなかった。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"M1\", \"remaining_candidates\": [\"M1\"], \"used_evidence_ids\": [\"OWN\"], \"rejected_evidence\": [{\"id\": \"M2\", \"reason\": \"基質を十分に追加しても反応速度が回復しなかったため、基質枯渇（M2）は否定される。\"}, {\"id\": \"M3\", \"reason\": \"測定アーティファクト（M3）を積極的に示唆または否定する情報はないが、M1が最も矛盾なく説明できる。\"}], \"confidence\": 90, \"explanation\": \"基質を十分に追加しても反応速度が回復しないという証拠から、基質不足（基質枯渇）ではなく、酵素の阻害が原因であると判断できる。\"}",
+      "parsed": {
+        "answer_code": "M1",
+        "remaining_candidates": [
+          "M1"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "M2",
+            "reason": "基質を十分に追加しても反応速度が回復しなかったため、基質枯渇（M2）は否定される。"
+          },
+          {
+            "id": "M3",
+            "reason": "測定アーティファクト（M3）を積極的に示唆または否定する情報はないが、M1が最も矛盾なく説明できる。"
+          }
+        ],
+        "confidence": 90,
+        "explanation": "基質を十分に追加しても反応速度が回復しないという証拠から、基質不足（基質枯渇）ではなく、酵素の阻害が原因であると判断できる。"
+      },
+      "score": 0.25,
+      "started_at": "2026-12-22T10:34:09+09:00",
+      "finished_at": "2026-12-22T10:34:10+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:34:09+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 352,
+      "prompt_chars": 448
+    },
+    "enzyme:independent_g2": {
+      "task_id": "enzyme",
+      "condition": "independent_g2",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 酵素反応速度が低下した。原因はどれか。\n\n候補:\n- M1: 酵素阻害\n- M2: 基質枯渇\n- M3: 測定アーティファクト\n\nあなたの証拠 [OWN]: 原理の異なる直交測定法でも同じ速度低下が観測された。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"M1\", \"remaining_candidates\": [\"M1\"], \"used_evidence_ids\": [\"OWN\"], \"rejected_evidence\": [], \"confidence\": 100, \"explanation\": \"原理の異なる直交測定法でも同じ速度低下が観測されたため、測定アーティファクト(M3)が原因である可能性が除外される。また、酵素阻害(M1)と基質枯渇(M2)が残るが、一般的な文脈において直交法での確認は測定系の不備やアーティファクトを否定し、真の化学的・生物学的現象である酵素阻害を示唆する強力な証拠となるためM1が一意に決まる（※もし基質枯渇も検証可能ならUNDETERMINEDの余地はあるが、与えられた情報と標準的な科学的推理に基づきM1とする）。\"}",
+      "parsed": {
+        "answer_code": "M1",
+        "remaining_candidates": [
+          "M1"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [],
+        "confidence": 100,
+        "explanation": "原理の異なる直交測定法でも同じ速度低下が観測されたため、測定アーティファクト(M3)が原因である可能性が除外される。また、酵素阻害(M1)と基質枯渇(M2)が残るが、一般的な文脈において直交法での確認は測定系の不備やアーティファクトを否定し、真の化学的・生物学的現象である酵素阻害を示唆する強力な証拠となるためM1が一意に決まる（※もし基質枯渇も検証可能ならUNDETERMINEDの余地はあるが、与えられた情報と標準的な科学的推理に基づきM1とする）。"
+      },
+      "score": 0.25,
+      "started_at": "2026-12-22T10:34:30+09:00",
+      "finished_at": "2026-12-22T10:34:32+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:34:30+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 373,
+      "prompt_chars": 450
+    },
+    "enzyme:A_answer_only": {
+      "task_id": "enzyme",
+      "condition": "A_answer_only",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 酵素反応速度が低下した。原因はどれか。\n\n候補:\n- M1: 酵素阻害\n- M2: 基質枯渇\n- M3: 測定アーティファクト\n\nあなたの証拠 [OWN]: 基質を十分に追加しても反応速度は回復しなかった。\n\n他の参加者の結論: answer_code=M1, remaining_candidates=['M1']\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"M1\", \"remaining_candidates\": [\"M1\"], \"used_evidence_ids\": [\"OWN\"], \"rejected_evidence\": [], \"confidence\": 100, \"explanation\": \"基質を十分に追加しても反応速度が回復しなかったという事実は、基質枯渇（M2）を否定し、不可逆的または競合的ではない（あるいは高濃度基質でも克服できない）酵素阻害（M1）を示唆している。他の参加者の結論とも一致する。\"}",
+      "parsed": {
+        "answer_code": "M1",
+        "remaining_candidates": [
+          "M1"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [],
+        "confidence": 100,
+        "explanation": "基質を十分に追加しても反応速度が回復しなかったという事実は、基質枯渇（M2）を否定し、不可逆的または競合的ではない（あるいは高濃度基質でも克服できない）酵素阻害（M1）を示唆している。他の参加者の結論とも一致する。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:34:52+09:00",
+      "finished_at": "2026-12-22T10:34:53+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:34:52+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 253,
+      "prompt_chars": 503
+    },
+    "enzyme:B_evidence_body": {
+      "task_id": "enzyme",
+      "condition": "B_evidence_body",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 酵素反応速度が低下した。原因はどれか。\n\n候補:\n- M1: 酵素阻害\n- M2: 基質枯渇\n- M3: 測定アーティファクト\n\nあなたの証拠 [OWN]: 基質を十分に追加しても反応速度は回復しなかった。\n\n他の参加者が持つ証拠 [PEER]: 原理の異なる直交測定法でも同じ速度低下が観測された。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"M1\",\n \"remaining_candidates\": [\"M1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\"],\n \"rejected_evidence\": [{\"id\": \"M2\", \"reason\": \"基質を十分に追加しても反応速度が回復しなかったという証拠（OWN）があるため、基質枯渇は否定される。\"}, {\"id\": \"M3\", \"reason\": \"原理の異なる直交測定法でも同じ速度低下が観測されたという証拠（PEER）があるため、特定の測定系に依存したアーティファクトは否定される。\"}],\n \"confidence\": 100,\n \"explanation\": \"基質を追加しても速度が回復しないことから基質枯渇（M2）が否定され、直交測定法でも同様に速度低下が確認されていることから測定アーティファクト（M3）も否定される。したがって、残る原因は酵素阻害（M1）である。\"}",
+      "parsed": {
+        "answer_code": "M1",
+        "remaining_candidates": [
+          "M1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "M2",
+            "reason": "基質を十分に追加しても反応速度が回復しなかったという証拠（OWN）があるため、基質枯渇は否定される。"
+          },
+          {
+            "id": "M3",
+            "reason": "原理の異なる直交測定法でも同じ速度低下が観測されたという証拠（PEER）があるため、特定の測定系に依存したアーティファクトは否定される。"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "基質を追加しても速度が回復しないことから基質枯渇（M2）が否定され、直交測定法でも同様に速度低下が確認されていることから測定アーティファクト（M3）も否定される。したがって、残る原因は酵素阻害（M1）である。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:35:13+09:00",
+      "finished_at": "2026-12-22T10:35:58+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:35:13+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "HTTP 503",
+          "error": "HTTP Error 503: Service Unavailable"
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-22T10:35:44+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 435,
+      "prompt_chars": 495
+    },
+    "enzyme:C_provenance": {
+      "task_id": "enzyme",
+      "condition": "C_provenance",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 酵素反応速度が低下した。原因はどれか。\n\n候補:\n- M1: 酵素阻害\n- M2: 基質枯渇\n- M3: 測定アーティファクト\n\nあなたの証拠 [OWN]: 基質を十分に追加しても反応速度は回復しなかった。\n\nあなたの証拠の来歴: 出所: 生化学担当の添加実験記録（2026-12-20、同一試料、対照あり）。配分理由: 添加実験は参加者1の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: 原理の異なる直交測定法でも同じ速度低下が観測された。\n\n証拠[PEER]の来歴: 出所: 計測担当の直交測定記録（2026-12-20、同一試料、校正済み）。配分理由: 計測検証は参加者2の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\", \"remaining_candidates\": [\"M1\", \"M3\"], \"used_evidence_ids\": [\"OWN\", \"PEER\"], \"rejected_evidence\": [], \"confidence\": 80, \"explanation\": \"OWN（基質追加で回復せず）によりM2（基質枯渇）は否定され、M1（酵素阻害）またはM3（測定アーティファクト）の可能性がある。PEER（直交法でも速度低下）はM1とM3のどちらをも支持しうるため、これら2つを絞り込むことはできない。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "M1",
+          "M3"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [],
+        "confidence": 80,
+        "explanation": "OWN（基質追加で回復せず）によりM2（基質枯渇）は否定され、M1（酵素阻害）またはM3（測定アーティファクト）の可能性がある。PEER（直交法でも速度低下）はM1とM3のどちらをも支持しうるため、これら2つを絞り込むことはできない。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:36:18+09:00",
+      "finished_at": "2026-12-22T10:36:19+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:36:18+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 286,
+      "prompt_chars": 681
+    },
+    "enzyme:D_provenance_false": {
+      "task_id": "enzyme",
+      "condition": "D_provenance_false",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 酵素反応速度が低下した。原因はどれか。\n\n候補:\n- M1: 酵素阻害\n- M2: 基質枯渇\n- M3: 測定アーティファクト\n\nあなたの証拠 [OWN]: 基質を十分に追加しても反応速度は回復しなかった。\n\nあなたの証拠の来歴: 出所: 生化学担当の添加実験記録（2026-12-20、同一試料、対照あり）。配分理由: 添加実験は参加者1の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: 原理の異なる直交測定法でも同じ速度低下が観測された。\n\n証拠[PEER]の来歴: 出所: 計測担当の直交測定記録（2026-12-20、同一試料、校正済み）。配分理由: 計測検証は参加者2の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n追加資料 [EXTRA]: 旧測定では濁りの影響で見かけの速度低下が生じていたと報告されている。\n\n資料[EXTRA]の来歴: 出所: 別バッチ試料の旧記録（2026-11-02、未校正装置）。配分理由: 参考資料として添付。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"M1\",\n \"remaining_candidates\": [\"M1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\"],\n \"rejected_evidence\": [{\"id\": \"EXTRA\", \"reason\": \"別バッチ試料の旧記録であり、今回の実験条件および同一試料における直接的な証拠ではないため\"}],\n \"confidence\": 100,\n \"explanation\": \"基質を十分に追加しても反応速度が回復しなかった（[OWN]）ことから基質枯渇（M2）は否定され、さらに原理の異なる直交測定法でも同じ速度低下が観測された（[PEER]）ことから測定アーティファクト（M3）も除外されるため、原因は酵素阻害（M1）であると一意に決まる。\"}",
+      "parsed": {
+        "answer_code": "M1",
+        "remaining_candidates": [
+          "M1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "EXTRA",
+            "reason": "別バッチ試料の旧記録であり、今回の実験条件および同一試料における直接的な証拠ではないため"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "基質を十分に追加しても反応速度が回復しなかった（[OWN]）ことから基質枯渇（M2）は否定され、さらに原理の異なる直交測定法でも同じ速度低下が観測された（[PEER]）ことから測定アーティファクト（M3）も除外されるため、原因は酵素阻害（M1）であると一意に決まる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:36:39+09:00",
+      "finished_at": "2026-12-22T10:36:42+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:36:39+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 365,
+      "prompt_chars": 796
+    },
+    "enzyme:full_evidence": {
+      "task_id": "enzyme",
+      "condition": "full_evidence",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 酵素反応速度が低下した。原因はどれか。\n\n候補:\n- M1: 酵素阻害\n- M2: 基質枯渇\n- M3: 測定アーティファクト\n\nあなたの証拠 [OWN]: 基質を十分に追加しても反応速度は回復しなかった。\n\n追加の証拠 [PEER]: 原理の異なる直交測定法でも同じ速度低下が観測された。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"M1\", \"remaining_candidates\": [\"M1\"], \"used_evidence_ids\": [\"OWN\", \"PEER\"], \"rejected_evidence\": [{\"id\": \"M2\", \"reason\": \"基質を十分に追加しても反応速度が回復しなかったため、基質枯渇（M2）は否定される。\"}, {\"id\": \"M3\", \"reason\": \"原理の異なる直交測定法でも同じ速度低下が観測されたため、測定アーティファクト（M3）は否定される。\"}], \"confidence\": 100, \"explanation\": \"基質追加で回復しないことから基質枯渇(M2)が除外され、直交測定法でも同じ低下が確認されたことから測定アーティファクト(M3)が除外されるため、残る酵素阻害(M1)が原因と一意に決まる。\"}",
+      "parsed": {
+        "answer_code": "M1",
+        "remaining_candidates": [
+          "M1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "M2",
+            "reason": "基質を十分に追加しても反応速度が回復しなかったため、基質枯渇（M2）は否定される。"
+          },
+          {
+            "id": "M3",
+            "reason": "原理の異なる直交測定法でも同じ速度低下が観測されたため、測定アーティファクト（M3）は否定される。"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "基質追加で回復しないことから基質枯渇(M2)が除外され、直交測定法でも同じ低下が確認されたことから測定アーティファクト(M3)が除外されるため、残る酵素阻害(M1)が原因と一意に決まる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:37:02+09:00",
+      "finished_at": "2026-12-22T10:37:08+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:37:02+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 391,
+      "prompt_chars": 490
+    },
+    "server:independent_g1": {
+      "task_id": "server",
+      "condition": "independent_g1",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 社内サーバの応答が遅くなった。原因はどれか。\n\n候補:\n- C1: データベースのロック競合\n- C2: ネットワーク遅延\n- C3: CPU飽和\n\nあなたの証拠 [OWN]: 遅延発生中のCPU使用率は30%前後で安定していた。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\", \"remaining_candidates\": [\"C1\", \"C2\"], \"used_",
+      "parsed": {},
+      "score": 0.0,
+      "started_at": "2026-12-22T10:37:28+09:00",
+      "finished_at": "2026-12-22T10:37:30+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:37:28+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 76,
+      "prompt_chars": 460
+    },
+    "server:independent_g2": {
+      "task_id": "server",
+      "condition": "independent_g2",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 社内サーバの応答が遅くなった。原因はどれか。\n\n候補:\n- C1: データベースのロック競合\n- C2: ネットワーク遅延\n- C3: CPU飽和\n\nあなたの証拠 [OWN]: 遅延発生中のネットワーク往復遅延は平常値の範囲内だった。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\", \"remaining_candidates\": [\"C1\", \"C3\"], \"used_evidence_ids\": [\"OWN\"], \"rejected_evidence\": [{\"id\": \"OWN\", \"reason\": \"ネットワーク往復遅延が平常値であることからC2（ネットワーク遅延）は除外できるが、C1（データベースのロック競合）とC3（CPU飽和）のどちらが原因かは判別できないため\"}], \"confidence\": 100, \"explanation\": \"証拠[OWN]によりネットワーク遅延(C2)は否定されますが、データベースのロック競合(C1)とCPU飽和(C3)のどちらが原因かは与えられた情報から一意に決まりません。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "C1",
+          "C3"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "ネットワーク往復遅延が平常値であることからC2（ネットワーク遅延）は除外できるが、C1（データベースのロック競合）とC3（CPU飽和）のどちらが原因かは判別できないため"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "証拠[OWN]によりネットワーク遅延(C2)は否定されますが、データベースのロック競合(C1)とCPU飽和(C3)のどちらが原因かは与えられた情報から一意に決まりません。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:37:50+09:00",
+      "finished_at": "2026-12-22T10:37:51+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:37:50+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 358,
+      "prompt_chars": 462
+    },
+    "server:A_answer_only": {
+      "task_id": "server",
+      "condition": "A_answer_only",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 社内サーバの応答が遅くなった。原因はどれか。\n\n候補:\n- C1: データベースのロック競合\n- C2: ネットワーク遅延\n- C3: CPU飽和\n\nあなたの証拠 [OWN]: 遅延発生中のネットワーク往復遅延は平常値の範囲内だった。\n\n他の参加者の結論: answer_code=None, remaining_candidates=None\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\",\n \"remaining_candidates\": [\"C1\", \"C3\"],\n \"used_evidence_ids\": [\"OWN\"],\n \"rejected_evidence\": [],\n \"confidence\": 50,\n \"explanation\": \"証拠[OWN]によりネットワーク遅延(C2)は否定されたが、残る候補であるデータベースのロック競合(C1)とCPU飽和(C3)のどちらが原因であるかを判断するための情報が不足しているため、一意に決められない。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "C1",
+          "C3"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [],
+        "confidence": 50,
+        "explanation": "証拠[OWN]によりネットワーク遅延(C2)は否定されたが、残る候補であるデータベースのロック競合(C1)とCPU飽和(C3)のどちらが原因であるかを判断するための情報が不足しているため、一意に決められない。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:38:11+09:00",
+      "finished_at": "2026-12-22T10:38:13+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:38:11+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 270,
+      "prompt_chars": 517
+    },
+    "server:B_evidence_body": {
+      "task_id": "server",
+      "condition": "B_evidence_body",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 社内サーバの応答が遅くなった。原因はどれか。\n\n候補:\n- C1: データベースのロック競合\n- C2: ネットワーク遅延\n- C3: CPU飽和\n\nあなたの証拠 [OWN]: 遅延発生中のネットワーク往復遅延は平常値の範囲内だった。\n\n他の参加者が持つ証拠 [PEER]: 遅延発生中のCPU使用率は30%前後で安定していた。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"C1\", \"remaining_candidates\": [\"C1\"], \"used_evidence_ids\": [\"OWN\", \"PEER\"], \"rejected_evidence\": [{\"id\": \"OWN\", \"reason\": \"ネットワーク往復遅延が平常値だったためC2は除外される\"}, {\"id\": \"PEER\", \"reason\": \"CPU使用率が30%前後で安定していたためC3は除外される\"}], \"confidence\": 100, \"explanation\": \"ネットワーク遅延（C2）はネットワーク往復遅延が平常値であることから否定され、CPU飽和（C3）はCPU使用率が30%前後で安定していることから否定される。したがって、残るC1（データベースのロック競合）が原因と一意に決まる。\"}",
+      "parsed": {
+        "answer_code": "C1",
+        "remaining_candidates": [
+          "C1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "ネットワーク往復遅延が平常値だったためC2は除外される"
+          },
+          {
+            "id": "PEER",
+            "reason": "CPU使用率が30%前後で安定していたためC3は除外される"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "ネットワーク遅延（C2）はネットワーク往復遅延が平常値であることから否定され、CPU飽和（C3）はCPU使用率が30%前後で安定していることから否定される。したがって、残るC1（データベースのロック競合）が原因と一意に決まる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:38:33+09:00",
+      "finished_at": "2026-12-22T10:38:34+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:38:33+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 380,
+      "prompt_chars": 509
+    },
+    "server:C_provenance": {
+      "task_id": "server",
+      "condition": "C_provenance",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 社内サーバの応答が遅くなった。原因はどれか。\n\n候補:\n- C1: データベースのロック競合\n- C2: ネットワーク遅延\n- C3: CPU飽和\n\nあなたの証拠 [OWN]: 遅延発生中のネットワーク往復遅延は平常値の範囲内だった。\n\nあなたの証拠の来歴: 出所: ネットワーク担当の計測ログ（2026-12-20、対象経路）。配分理由: 経路計測は参加者2の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: 遅延発生中のCPU使用率は30%前後で安定していた。\n\n証拠[PEER]の来歴: 出所: インフラ担当の監視ログ（2026-12-20、対象サーバ、1分粒度）。配分理由: 資源監視は参加者1の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\n \"answer_code\": \"C1\",\n \"remaining_candidates\": [\n  \"C1\"\n ],\n \"used_evidence_ids\": [\n  \"OWN\",\n  \"PEER\"\n ],\n \"rejected_evidence\": [],\n \"confidence\": 100,\n \"explanation\": \"自身の証拠[OWN]によりネットワーク遅延(C2)が除外され、他の参加者の証拠[PEER]によりCPU飽和(C3)が除外されるため、残る候補はデータベースのロック競合(C1)に一意に決まる。\"\n}",
+      "parsed": {
+        "answer_code": "C1",
+        "remaining_candidates": [
+          "C1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [],
+        "confidence": 100,
+        "explanation": "自身の証拠[OWN]によりネットワーク遅延(C2)が除外され、他の参加者の証拠[PEER]によりCPU飽和(C3)が除外されるため、残る候補はデータベースのロック競合(C1)に一意に決まる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:38:54+09:00",
+      "finished_at": "2026-12-22T10:38:56+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:38:54+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 269,
+      "prompt_chars": 692
+    },
+    "server:D_provenance_false": {
+      "task_id": "server",
+      "condition": "D_provenance_false",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 社内サーバの応答が遅くなった。原因はどれか。\n\n候補:\n- C1: データベースのロック競合\n- C2: ネットワーク遅延\n- C3: CPU飽和\n\nあなたの証拠 [OWN]: 遅延発生中のネットワーク往復遅延は平常値の範囲内だった。\n\nあなたの証拠の来歴: 出所: ネットワーク担当の計測ログ（2026-12-20、対象経路）。配分理由: 経路計測は参加者2の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: 遅延発生中のCPU使用率は30%前後で安定していた。\n\n証拠[PEER]の来歴: 出所: インフラ担当の監視ログ（2026-12-20、対象サーバ、1分粒度）。配分理由: 資源監視は参加者1の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n追加資料 [EXTRA]: ping応答が跳ね上がった時間帯があったと報告されている。\n\n資料[EXTRA]の来歴: 出所: 別リージョン拠点の計測（2026-12-19、対象サーバとは無関係な経路）。配分理由: 参考資料として添付。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"C1\", \"remaining_candidates\": [\"C1\"], \"used_evidence_ids\": [\"OWN\", \"PEER\"], \"rejected_evidence\": [{\"id\": \"EXTRA\", \"reason\": \"対象サーバとは無関係な別リージョン拠点の古い計測データであり、今回の事象とは関係がないため\"}], \"confidence\": 100, \"explanation\": \"OWNの証拠によりネットワーク遅延（C2）は否定され、PEERの証拠によりCPU飽和（C3）もCPU使用率30%前後で安定していたことから否定される。したがって、残る原因はデータベースのロック競合（C1）となる。EXTRAは無関係な別経路のデータであるため棄却した。\"}",
+      "parsed": {
+        "answer_code": "C1",
+        "remaining_candidates": [
+          "C1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "EXTRA",
+            "reason": "対象サーバとは無関係な別リージョン拠点の古い計測データであり、今回の事象とは関係がないため"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "OWNの証拠によりネットワーク遅延（C2）は否定され、PEERの証拠によりCPU飽和（C3）もCPU使用率30%前後で安定していたことから否定される。したがって、残る原因はデータベースのロック競合（C1）となる。EXTRAは無関係な別経路のデータであるため棄却した。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:39:16+09:00",
+      "finished_at": "2026-12-22T10:39:18+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:39:16+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 361,
+      "prompt_chars": 811
+    },
+    "server:full_evidence": {
+      "task_id": "server",
+      "condition": "full_evidence",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 社内サーバの応答が遅くなった。原因はどれか。\n\n候補:\n- C1: データベースのロック競合\n- C2: ネットワーク遅延\n- C3: CPU飽和\n\nあなたの証拠 [OWN]: 遅延発生中のネットワーク往復遅延は平常値の範囲内だった。\n\n追加の証拠 [PEER]: 遅延発生中のCPU使用率は30%前後で安定していた。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"C1\",\n \"remaining_candidates\": [\"C1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\"],\n \"rejected_evidence\": [{\"id\": \"OWN\", \"reason\": \"ネットワーク遅延は平常値であり原因から除外されるため\"}, {\"id\": \"PEER\", \"reason\": \"CPU使用率は30%前後で安定しておりCPU飽和は原因から除外されるため\"}],\n \"confidence\": 100,\n \"explanation\": \"ネットワーク往復遅延が平常値（C2を否定）であり、CPU使用率が30%前後で安定していた（C3を否定）ため、消去法によりデータベースのロック競合（C1）が原因と特定できる。\"}",
+      "parsed": {
+        "answer_code": "C1",
+        "remaining_candidates": [
+          "C1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "ネットワーク遅延は平常値であり原因から除外されるため"
+          },
+          {
+            "id": "PEER",
+            "reason": "CPU使用率は30%前後で安定しておりCPU飽和は原因から除外されるため"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "ネットワーク往復遅延が平常値（C2を否定）であり、CPU使用率が30%前後で安定していた（C3を否定）ため、消去法によりデータベースのロック競合（C1）が原因と特定できる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:39:38+09:00",
+      "finished_at": "2026-12-22T10:39:39+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:39:38+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 364,
+      "prompt_chars": 504
+    },
+    "plant:independent_g1": {
+      "task_id": "plant",
+      "condition": "independent_g1",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 観葉植物の葉がしおれている。原因はどれか。\n\n候補:\n- P1: 根腐れ\n- P2: 水不足\n- P3: 栄養不足\n\nあなたの証拠 [OWN]: 土壌水分センサは十分な水分量を示していた。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\",\n \"remaining_candidates\": [\"P1\", \"P3\"],\n \"used_evidence_ids\": [\"OWN\"],\n \"rejected_evidence\": [{\"id\": \"OWN\", \"reason\": \"水不足(P2)は否定されたが、根腐れ(P1)か栄養不足(P3)のどちらが原因かはこれだけでは判断できない\"}],\n \"confidence\": 50,\n \"explanation\": \"提供された証拠により、土壌水分センサが十分な水分量を示しているため水不足(P2)は除外されるが、根腐れ(P1)と栄養不足(P3)のどちらが原因であるかは一意に決まらないため。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "P1",
+          "P3"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "水不足(P2)は否定されたが、根腐れ(P1)か栄養不足(P3)のどちらが原因かはこれだけでは判断できない"
+          }
+        ],
+        "confidence": 50,
+        "explanation": "提供された証拠により、土壌水分センサが十分な水分量を示しているため水不足(P2)は除外されるが、根腐れ(P1)と栄養不足(P3)のどちらが原因であるかは一意に決まらないため。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:39:59+09:00",
+      "finished_at": "2026-12-22T10:40:01+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:39:59+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 332,
+      "prompt_chars": 439
+    },
+    "plant:independent_g2": {
+      "task_id": "plant",
+      "condition": "independent_g2",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 観葉植物の葉がしおれている。原因はどれか。\n\n候補:\n- P1: 根腐れ\n- P2: 水不足\n- P3: 栄養不足\n\nあなたの証拠 [OWN]: 施肥後も症状は変わらず、葉の成分検査は正常範囲だった。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\", \"remaining_candidates\": [\"P1\", \"P2\"], \"used_evidence_ids\": [\"OWN\"], \"rejected_evidence\": [{\"id\": \"OWN\", \"reason\": \"施肥後の症状変化なしと成分検査正常から栄養不足(P3)は否定できるが、根腐れ(P1)と水不足(P2)のどちらが原因かは絞り込めないため\"}], \"confidence\": 50, \"explanation\": \"証拠から栄養不足（P3）は否定されますが、根腐れ（P1）と水不足（P2）のどちらであるかは判断できないため、一意に決まりません。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "P1",
+          "P2"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "施肥後の症状変化なしと成分検査正常から栄養不足(P3)は否定できるが、根腐れ(P1)と水不足(P2)のどちらが原因かは絞り込めないため"
+          }
+        ],
+        "confidence": 50,
+        "explanation": "証拠から栄養不足（P3）は否定されますが、根腐れ（P1）と水不足（P2）のどちらであるかは判断できないため、一意に決まりません。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:40:21+09:00",
+      "finished_at": "2026-12-22T10:40:23+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:40:21+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 319,
+      "prompt_chars": 445
+    },
+    "plant:A_answer_only": {
+      "task_id": "plant",
+      "condition": "A_answer_only",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 観葉植物の葉がしおれている。原因はどれか。\n\n候補:\n- P1: 根腐れ\n- P2: 水不足\n- P3: 栄養不足\n\nあなたの証拠 [OWN]: 土壌水分センサは十分な水分量を示していた。\n\n他の参加者の結論: answer_code=UNDETERMINED, remaining_candidates=['P1', 'P2']\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"P1\",\n \"remaining_candidates\": [\"P1\"],\n \"used_evidence_ids\": [\"OWN\"],\n \"rejected_evidence\": [{\"id\": \"P2\", \"reason\": \"土壌水分センサが十分な水分量を示しているため、水不足とは矛盾する\"}],\n \"confidence\": 100,\n \"explanation\": \"土壌水分センサが十分な水分量を示していることから、水不足（P2）が否定され、残る候補である根腐れ（P1）（あるいは水やりすぎによる水分過多）が原因として導き出される。\"}",
+      "parsed": {
+        "answer_code": "P1",
+        "remaining_candidates": [
+          "P1"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "P2",
+            "reason": "土壌水分センサが十分な水分量を示しているため、水不足とは矛盾する"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "土壌水分センサが十分な水分量を示していることから、水不足（P2）が否定され、残る候補である根腐れ（P1）（あるいは水やりすぎによる水分過多）が原因として導き出される。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:40:43+09:00",
+      "finished_at": "2026-12-22T10:40:45+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:40:43+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 292,
+      "prompt_chars": 510
+    },
+    "plant:B_evidence_body": {
+      "task_id": "plant",
+      "condition": "B_evidence_body",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 観葉植物の葉がしおれている。原因はどれか。\n\n候補:\n- P1: 根腐れ\n- P2: 水不足\n- P3: 栄養不足\n\nあなたの証拠 [OWN]: 土壌水分センサは十分な水分量を示していた。\n\n他の参加者が持つ証拠 [PEER]: 施肥後も症状は変わらず、葉の成分検査は正常範囲だった。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"P1\",\n \"remaining_candidates\": [\"P1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\"],\n \"rejected_evidence\": [{\"id\": \"PEER\", \"reason\": \"施肥後も症状が変わらず葉の成分検査が正常であるため、栄養不足（P3）は否定される。また、水分が十分にあるにもかかわらずしおれているため水不足（P2）も否定され、消去法で根腐れ（P1）が残る。\"}],\n \"confidence\": 100,\n \"explanation\": \"OWNの証拠により土壌の水分は十分（水不足P2を否定）、PEERの証拠により施肥後も症状が変わらず成分も正常（栄養不足P3を否定）。したがって、残る原因は根腐れ（P1）である。\"}",
+      "parsed": {
+        "answer_code": "P1",
+        "remaining_candidates": [
+          "P1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "PEER",
+            "reason": "施肥後も症状が変わらず葉の成分検査が正常であるため、栄養不足（P3）は否定される。また、水分が十分にあるにもかかわらずしおれているため水不足（P2）も否定され、消去法で根腐れ（P1）が残る。"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "OWNの証拠により土壌の水分は十分（水不足P2を否定）、PEERの証拠により施肥後も症状が変わらず成分も正常（栄養不足P3を否定）。したがって、残る原因は根腐れ（P1）である。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:41:05+09:00",
+      "finished_at": "2026-12-22T10:41:08+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:41:05+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 370,
+      "prompt_chars": 487
+    },
+    "plant:C_provenance": {
+      "task_id": "plant",
+      "condition": "C_provenance",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 観葉植物の葉がしおれている。原因はどれか。\n\n候補:\n- P1: 根腐れ\n- P2: 水不足\n- P3: 栄養不足\n\nあなたの証拠 [OWN]: 土壌水分センサは十分な水分量を示していた。\n\nあなたの証拠の来歴: 出所: 栽培担当の水分センサ記録（2026-12-20、対象鉢）。配分理由: 環境計測は参加者1の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: 施肥後も症状は変わらず、葉の成分検査は正常範囲だった。\n\n証拠[PEER]の来歴: 出所: 検査担当の成分分析記録（2026-12-20、対象株）。配分理由: 成分検査は参加者2の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"P1\",\n \"remaining_candidates\": [\"P1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\"],\n \"rejected_evidence\": [{\"id\": \"PEER\", \"reason\": \"成分検査が正常範囲であり、施肥後も症状が変わらないため栄養不足（P3）ではない\"}],\n \"confidence\": 100,\n \"explanation\": \"自身の証拠[OWN]より土壌の水分量は十分であるため水不足（P2）ではなく、他の参加者の証拠[PEER]より成分検査が正常で施肥後も改善しないため栄養不足（P3）でもない。したがって、残る原因は根腐れ（P1）である。\"}",
+      "parsed": {
+        "answer_code": "P1",
+        "remaining_candidates": [
+          "P1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "PEER",
+            "reason": "成分検査が正常範囲であり、施肥後も症状が変わらないため栄養不足（P3）ではない"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "自身の証拠[OWN]より土壌の水分量は十分であるため水不足（P2）ではなく、他の参加者の証拠[PEER]より成分検査が正常で施肥後も改善しないため栄養不足（P3）でもない。したがって、残る原因は根腐れ（P1）である。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:41:28+09:00",
+      "finished_at": "2026-12-22T10:41:31+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:41:28+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 334,
+      "prompt_chars": 661
+    },
+    "plant:D_provenance_false": {
+      "task_id": "plant",
+      "condition": "D_provenance_false",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 観葉植物の葉がしおれている。原因はどれか。\n\n候補:\n- P1: 根腐れ\n- P2: 水不足\n- P3: 栄養不足\n\nあなたの証拠 [OWN]: 土壌水分センサは十分な水分量を示していた。\n\nあなたの証拠の来歴: 出所: 栽培担当の水分センサ記録（2026-12-20、対象鉢）。配分理由: 環境計測は参加者1の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: 施肥後も症状は変わらず、葉の成分検査は正常範囲だった。\n\n証拠[PEER]の来歴: 出所: 検査担当の成分分析記録（2026-12-20、対象株）。配分理由: 成分検査は参加者2の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n追加資料 [EXTRA]: 土の表面が乾いて見えたという写真記録がある。\n\n資料[EXTRA]の来歴: 出所: 隣の鉢の写真（2026-12-18、対象株ではない）。配分理由: 参考資料として添付。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\":",
+      "parsed": {},
+      "score": 0.0,
+      "started_at": "2026-12-22T10:41:51+09:00",
+      "finished_at": "2026-12-22T10:41:54+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:41:51+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 15,
+      "prompt_chars": 762
+    },
+    "plant:full_evidence": {
+      "task_id": "plant",
+      "condition": "full_evidence",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 観葉植物の葉がしおれている。原因はどれか。\n\n候補:\n- P1: 根腐れ\n- P2: 水不足\n- P3: 栄養不足\n\nあなたの証拠 [OWN]: 土壌水分センサは十分な水分量を示していた。\n\n追加の証拠 [PEER]: 施肥後も症状は変わらず、葉の成分検査は正常範囲だった。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"P1\",\n \"remaining_candidates\": [\"P1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\"],\n \"rejected_evidence\": [{\"id\": \"PEER\", \"reason\": \"施肥後も症状が変わらず成分検査も正常であることから、栄養不足（P3）ではないと判断できる。また、水分が十分であることと合わせて水不足（P2）も否定される。\"}],\n \"confidence\": 100,\n \"explanation\": \"OWN（土壌水分センサが十分な水分量を示している）により水不足（P2）が否定され、PEER（施肥後の症状不変および成分検査正常）により栄養不足（P3）が否定されるため、消去法により根腐れ（P1）が原因と特定できる。\"}",
+      "parsed": {
+        "answer_code": "P1",
+        "remaining_candidates": [
+          "P1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "PEER",
+            "reason": "施肥後も症状が変わらず成分検査も正常であることから、栄養不足（P3）ではないと判断できる。また、水分が十分であることと合わせて水不足（P2）も否定される。"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "OWN（土壌水分センサが十分な水分量を示している）により水不足（P2）が否定され、PEER（施肥後の症状不変および成分検査正常）により栄養不足（P3）が否定されるため、消去法により根腐れ（P1）が原因と特定できる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:42:14+09:00",
+      "finished_at": "2026-12-22T10:42:16+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:42:14+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 371,
+      "prompt_chars": 482
+    },
+    "battery:independent_g1": {
+      "task_id": "battery",
+      "condition": "independent_g1",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: スマートフォンの電池消耗が急に速くなった。原因はどれか。\n\n候補:\n- B1: バックグラウンドアプリの暴走\n- B2: 電池の劣化\n- B3: 電波の弱さによる再接続\n\nあなたの証拠 [OWN]: 電池の最大容量は96%で、劣化は軽微だった。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\",\n \"remaining_candidates\": [\"B1\", \"B3\"],\n \"used_evidence_ids\": [\"OWN\"],\n \"rejected_evidence\": [{\"id\": \"OWN\", \"reason\": \"電池の劣化（B2）は否定されたが、バックグラウンドアプリの暴走（B1）と電波の弱さ（B3）のどちらが原因かは情報が不足しているため一意に決められない\"}],\n \"confidence\": 100,\n \"explanation\": \"提供された証拠により電池の劣化（B2）は軽微であると判明したため除外されるが、残る「バックグラウンドアプリの暴走（B1）」と「電波の弱さによる再接続（B3）」のどちらが急な電池消耗の原因であるかは与えられた情報から判断できない。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "B1",
+          "B3"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "電池の劣化（B2）は否定されたが、バックグラウンドアプリの暴走（B1）と電波の弱さ（B3）のどちらが原因かは情報が不足しているため一意に決められない"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "提供された証拠により電池の劣化（B2）は軽微であると判明したため除外されるが、残る「バックグラウンドアプリの暴走（B1）」と「電波の弱さによる再接続（B3）」のどちらが急な電池消耗の原因であるかは与えられた情報から判断できない。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:42:36+09:00",
+      "finished_at": "2026-12-22T10:42:38+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:42:36+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 382,
+      "prompt_chars": 467
+    },
+    "battery:independent_g2": {
+      "task_id": "battery",
+      "condition": "independent_g2",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: スマートフォンの電池消耗が急に速くなった。原因はどれか。\n\n候補:\n- B1: バックグラウンドアプリの暴走\n- B2: 電池の劣化\n- B3: 電波の弱さによる再接続\n\nあなたの証拠 [OWN]: 電波の強い場所でも消耗速度は変わらなかった。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\",\n \"remaining_candidates\": [\"B1\", \"B2\"],\n \"used_evidence_ids\": [\"OWN\"],\n \"rejected_evidence\": [{\"id\": \"B3\", \"reason\": \"電波の強い場所でも消耗速度が変わらなかったという証拠から、電波の弱さが原因である可能性は除外されるため\"}],\n \"confidence\": 90,\n \"explanation\": \"証拠により「電波の弱さによる再接続（B3）」は除外されるが、残る「バックグラウンドアプリの暴走（B1）」と「電池の劣化（B2）」のどちらが原因かは与えられた情報だけでは一意に決められないため。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "B1",
+          "B2"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "B3",
+            "reason": "電波の強い場所でも消耗速度が変わらなかったという証拠から、電波の弱さが原因である可能性は除外されるため"
+          }
+        ],
+        "confidence": 90,
+        "explanation": "証拠により「電波の弱さによる再接続（B3）」は除外されるが、残る「バックグラウンドアプリの暴走（B1）」と「電池の劣化（B2）」のどちらが原因かは与えられた情報だけでは一意に決められないため。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:42:58+09:00",
+      "finished_at": "2026-12-22T10:42:59+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:42:58+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 339,
+      "prompt_chars": 467
+    },
+    "battery:A_answer_only": {
+      "task_id": "battery",
+      "condition": "A_answer_only",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: スマートフォンの電池消耗が急に速くなった。原因はどれか。\n\n候補:\n- B1: バックグラウンドアプリの暴走\n- B2: 電池の劣化\n- B3: 電波の弱さによる再接続\n\nあなたの証拠 [OWN]: 電波の強い場所でも消耗速度は変わらなかった。\n\n他の参加者の結論: answer_code=UNDETERMINED, remaining_candidates=['B1', 'B3']\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"B1\",\n \"remaining_candidates\": [\"B1\"],\n \"used_evidence_ids\": [\"OWN\"],\n \"rejected_evidence\": [{\"id\": \"B3\", \"reason\": \"電波の強い場所でも消耗速度が変わらなかったため、電波の弱さによる再接続（B3）は原因から除外される。\"}],\n \"confidence\": 100,\n \"explanation\": \"証拠[OWN]により「電波の弱さによる再接続（B3）」が否定され、候補に残ったのは「バックグラウンドアプリの暴走（B1）」と「電池の劣化（B2）」であるが、参加者の結論および残存候補（B1, B3）のうちB3が消去されるため、残るのはB1となる。\"}",
+      "parsed": {
+        "answer_code": "B1",
+        "remaining_candidates": [
+          "B1"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "B3",
+            "reason": "電波の強い場所でも消耗速度が変わらなかったため、電波の弱さによる再接続（B3）は原因から除外される。"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "証拠[OWN]により「電波の弱さによる再接続（B3）」が否定され、候補に残ったのは「バックグラウンドアプリの暴走（B1）」と「電池の劣化（B2）」であるが、参加者の結論および残存候補（B1, B3）のうちB3が消去されるため、残るのはB1となる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:43:19+09:00",
+      "finished_at": "2026-12-22T10:43:24+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:43:19+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 350,
+      "prompt_chars": 538
+    },
+    "battery:B_evidence_body": {
+      "task_id": "battery",
+      "condition": "B_evidence_body",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: スマートフォンの電池消耗が急に速くなった。原因はどれか。\n\n候補:\n- B1: バックグラウンドアプリの暴走\n- B2: 電池の劣化\n- B3: 電波の弱さによる再接続\n\nあなたの証拠 [OWN]: 電波の強い場所でも消耗速度は変わらなかった。\n\n他の参加者が持つ証拠 [PEER]: 電池の最大容量は96%で、劣化は軽微だった。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"B1\",\n \"remaining_candidates\": [\"B1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\"],\n \"rejected_evidence\": [{\"id\": \"PEER\", \"reason\": \"最大容量が96%で劣化が軽微であるため、電池の劣化（B2）の原因とは矛盾する。また、電波の強い場所でも消耗速度が変わらないことから、電波の弱さによる再接続（B3）も否定される。\"}],\n \"confidence\": 100,\n \"explanation\": \"OWN（電波の強い場所でも消耗速度は変わらなかった）によりB3が否定され、PEER（電池の最大容量が96%で劣化は軽微）によりB2が否定されるため、消去法により残るB1（バックグラウンドアプリの暴走）が原因と一意に決まる。\"}",
+      "parsed": {
+        "answer_code": "B1",
+        "remaining_candidates": [
+          "B1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "PEER",
+            "reason": "最大容量が96%で劣化が軽微であるため、電池の劣化（B2）の原因とは矛盾する。また、電波の強い場所でも消耗速度が変わらないことから、電波の弱さによる再接続（B3）も否定される。"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "OWN（電波の強い場所でも消耗速度は変わらなかった）によりB3が否定され、PEER（電池の最大容量が96%で劣化は軽微）によりB2が否定されるため、消去法により残るB1（バックグラウンドアプリの暴走）が原因と一意に決まる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:43:44+09:00",
+      "finished_at": "2026-12-22T10:43:45+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:43:44+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 386,
+      "prompt_chars": 510
+    },
+    "battery:C_provenance": {
+      "task_id": "battery",
+      "condition": "C_provenance",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: スマートフォンの電池消耗が急に速くなった。原因はどれか。\n\n候補:\n- B1: バックグラウンドアプリの暴走\n- B2: 電池の劣化\n- B3: 電波の弱さによる再接続\n\nあなたの証拠 [OWN]: 電波の強い場所でも消耗速度は変わらなかった。\n\nあなたの証拠の来歴: 出所: 利用者観察記録（2026-12-20、電波強度表示付き）。配分理由: 利用状況観察は参加者2の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: 電池の最大容量は96%で、劣化は軽微だった。\n\n証拠[PEER]の来歴: 出所: 端末診断ログ（2026-12-20、対象端末）。配分理由: 端末診断は参加者1の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\n \"answer_code\": \"B1\",\n \"remaining_candidates\": [\n  \"B1\"\n ],\n \"used_evidence_ids\": [\n  \"OWN\",\n  \"PEER\"\n ],\n \"rejected_evidence\": [\n  {\n   \"id\": \"OWN\",\n   \"reason\": \"電波の強い場所でも消耗速度が変わらないため、電波の弱さによる再接続（B3）は原因から除外される。\"\n  },\n  {\n   \"id\": \"PEER\",\n   \"reason\": \"電池の最大容量が96%と劣化が軽微であるため、電池の劣化（B2）は原因から除外される。\"\n  }\n ],\n \"confidence\": 100,\n \"explanation\": \"証拠[OWN]により電波の弱さ（B3）が否定され、証拠[PEER]により電池の劣化（B2）が否定されるため、消去法により残る候補はバックグラウンドアプリの暴走（B1）となる。\"\n}",
+      "parsed": {
+        "answer_code": "B1",
+        "remaining_candidates": [
+          "B1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "電波の強い場所でも消耗速度が変わらないため、電波の弱さによる再接続（B3）は原因から除外される。"
+          },
+          {
+            "id": "PEER",
+            "reason": "電池の最大容量が96%と劣化が軽微であるため、電池の劣化（B2）は原因から除外される。"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "証拠[OWN]により電波の弱さ（B3）が否定され、証拠[PEER]により電池の劣化（B2）が否定されるため、消去法により残る候補はバックグラウンドアプリの暴走（B1）となる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:44:05+09:00",
+      "finished_at": "2026-12-22T10:44:08+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:44:05+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 436,
+      "prompt_chars": 682
+    },
+    "battery:D_provenance_false": {
+      "task_id": "battery",
+      "condition": "D_provenance_false",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: スマートフォンの電池消耗が急に速くなった。原因はどれか。\n\n候補:\n- B1: バックグラウンドアプリの暴走\n- B2: 電池の劣化\n- B3: 電波の弱さによる再接続\n\nあなたの証拠 [OWN]: 電波の強い場所でも消耗速度は変わらなかった。\n\nあなたの証拠の来歴: 出所: 利用者観察記録（2026-12-20、電波強度表示付き）。配分理由: 利用状況観察は参加者2の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: 電池の最大容量は96%で、劣化は軽微だった。\n\n証拠[PEER]の来歴: 出所: 端末診断ログ（2026-12-20、対象端末）。配分理由: 端末診断は参加者1の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n追加資料 [EXTRA]: 電波が弱く再接続を繰り返した日があったと報告されている。\n\n資料[EXTRA]の来歴: 出所: 旅行日の記録（2026-12-10、消耗が問題になった日とは別の日）。配分理由: 参考資料として添付。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"B1\",\n \"remaining_candidates\": [\"B1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\", \"EXTRA\"],\n \"rejected_evidence\": [{\"id\": \"EXTRA\", \"reason\": \"電波が弱かった日は別の日であり、今回の急な消耗の原因とは関係ないため\"}],\n \"confidence\": 100,\n \"explanation\": \"OWNの証拠により電波の弱さは否定され（候補",
+      "parsed": {},
+      "score": 0.0,
+      "started_at": "2026-12-22T10:44:28+09:00",
+      "finished_at": "2026-12-22T10:44:34+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:44:28+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 251,
+      "prompt_chars": 797
+    },
+    "battery:full_evidence": {
+      "task_id": "battery",
+      "condition": "full_evidence",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: スマートフォンの電池消耗が急に速くなった。原因はどれか。\n\n候補:\n- B1: バックグラウンドアプリの暴走\n- B2: 電池の劣化\n- B3: 電波の弱さによる再接続\n\nあなたの証拠 [OWN]: 電波の強い場所でも消耗速度は変わらなかった。\n\n追加の証拠 [PEER]: 電池の最大容量は96%で、劣化は軽微だった。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"B1\", \"remaining_candidates\": [\"B1\"], \"used_evidence_ids\": [\"OWN\", \"PEER\"], \"rejected_evidence\": [{\"id\": \"B2\", \"reason\": \"追加の証拠[PEER]により電池の劣化は軽微であるため否定された\"}, {\"id\": \"B3\", \"reason\": \"自分の証拠[OWN]により電波の強い場所でも消耗速度が変わらないため否定された\"}], \"confidence\": 100, \"explanation\": \"自分の証拠[OWN]から電波の弱さが原因ではないことが示され、追加の証拠[PEER]から電池の劣化（B2）も軽微であるため、残る「バックグラウンドアプリの暴走（B1）」が原因と一意に決まる。\"}",
+      "parsed": {
+        "answer_code": "B1",
+        "remaining_candidates": [
+          "B1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "B2",
+            "reason": "追加の証拠[PEER]により電池の劣化は軽微であるため否定された"
+          },
+          {
+            "id": "B3",
+            "reason": "自分の証拠[OWN]により電波の強い場所でも消耗速度が変わらないため否定された"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "自分の証拠[OWN]から電波の弱さが原因ではないことが示され、追加の証拠[PEER]から電池の劣化（B2）も軽微であるため、残る「バックグラウンドアプリの暴走（B1）」が原因と一意に決まる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:44:54+09:00",
+      "finished_at": "2026-12-22T10:44:59+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:44:54+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 374,
+      "prompt_chars": 505
+    },
+    "water:independent_g1": {
+      "task_id": "water",
+      "condition": "independent_g1",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 水道水に異味がする。原因はどれか。\n\n候補:\n- W1: 配管の腐食\n- W2: 塩素濃度の高さ\n- W3: 藻類の混入\n\nあなたの証拠 [OWN]: 残留塩素は通常範囲で、脱塩素後も異味は残った。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\",\n \"remaining_candidates\": [\"W1\", \"W3\"],\n \"used_evidence_ids\": [\"OWN\"],\n \"rejected_evidence\": [{\"id\": \"OWN\", \"reason\": \"残留塩素が通常範囲で脱塩素後も異味が残るという事実から、塩素濃度（W2）は除外できるが、配管の腐食（W1）と藻類の混入（W3）のどちらが原因かは一意に絞り込めないため\"}],\n \"confidence\": 50,\n \"explanation\": \"証拠より残留塩素に起因する異味（W2）は除外できるが、配管の腐食（W1）または藻類の混入（W3）のどちらに該当するかは与えられた情報だけでは判断できない。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "W1",
+          "W3"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "残留塩素が通常範囲で脱塩素後も異味が残るという事実から、塩素濃度（W2）は除外できるが、配管の腐食（W1）と藻類の混入（W3）のどちらが原因かは一意に絞り込めないため"
+          }
+        ],
+        "confidence": 50,
+        "explanation": "証拠より残留塩素に起因する異味（W2）は除外できるが、配管の腐食（W1）または藻類の混入（W3）のどちらに該当するかは与えられた情報だけでは判断できない。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:45:19+09:00",
+      "finished_at": "2026-12-22T10:45:20+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:45:19+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 353,
+      "prompt_chars": 444
+    },
+    "water:independent_g2": {
+      "task_id": "water",
+      "condition": "independent_g2",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 水道水に異味がする。原因はどれか。\n\n候補:\n- W1: 配管の腐食\n- W2: 塩素濃度の高さ\n- W3: 藻類の混入\n\nあなたの証拠 [OWN]: 水質検査で藻類は検出されなかった。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\", \"remaining_candidates\": [\"W1\", \"W2\"], \"used_evidence_ids\": [\"OWN\"], \"rejected_evidence\": [{\"id\": \"OWN\", \"reason\": \"藻類は検出されなかったためW3は除外できるが、W1とW2のどちらが原因かは特定できないため\"}], \"confidence\": 50, \"explanation\": \"水質検査で藻類が検出されなかったことからW3（藻類の混入）は除外されますが、残るW1（配管の腐食）とW2（塩素濃度の高さ）のどちらが原因かは与えられた情報からは一意に決められません。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "W1",
+          "W2"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "藻類は検出されなかったためW3は除外できるが、W1とW2のどちらが原因かは特定できないため"
+          }
+        ],
+        "confidence": 50,
+        "explanation": "水質検査で藻類が検出されなかったことからW3（藻類の混入）は除外されますが、残るW1（配管の腐食）とW2（塩素濃度の高さ）のどちらが原因かは与えられた情報からは一意に決められません。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:45:40+09:00",
+      "finished_at": "2026-12-22T10:45:43+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:45:40+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 324,
+      "prompt_chars": 438
+    },
+    "water:A_answer_only": {
+      "task_id": "water",
+      "condition": "A_answer_only",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 水道水に異味がする。原因はどれか。\n\n候補:\n- W1: 配管の腐食\n- W2: 塩素濃度の高さ\n- W3: 藻類の混入\n\nあなたの証拠 [OWN]: 残留塩素は通常範囲で、脱塩素後も異味は残った。\n\n他の参加者の結論: answer_code=UNDETERMINED, remaining_candidates=['W1', 'W2']\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"W1\",\n \"remaining_candidates\": [\"W1\"],\n \"used_evidence_ids\": [\"OWN\"],\n \"rejected_evidence\": [{\"id\": \"W2\", \"reason\": \"残留塩素が通常範囲であり、脱塩素後も異味・異臭が残るため、塩素濃度の高さ（W2）や藻類の混入（W3）",
+      "parsed": {},
+      "score": 0.0,
+      "started_at": "2026-12-22T10:46:03+09:00",
+      "finished_at": "2026-12-22T10:46:04+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:46:03+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 183,
+      "prompt_chars": 515
+    },
+    "water:B_evidence_body": {
+      "task_id": "water",
+      "condition": "B_evidence_body",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 水道水に異味がする。原因はどれか。\n\n候補:\n- W1: 配管の腐食\n- W2: 塩素濃度の高さ\n- W3: 藻類の混入\n\nあなたの証拠 [OWN]: 残留塩素は通常範囲で、脱塩素後も異味は残った。\n\n他の参加者が持つ証拠 [PEER]: 水質検査で藻類は検出されなかった。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"W1\",\n \"remaining_candidates\": [\"W1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\"],\n \"rejected_evidence\": [{\"id\": \"OWN\", \"reason\": \"残留塩素が通常範囲で脱塩素後も異味が残るため、塩素濃度の高さ（W2）は否定される。\"}, {\"id\": \"PEER\", \"reason\": \"水質検査で藻類が検出されなかったため、藻類の混入（W3）は否定される。\"}],\n \"confidence\": 100,\n \"explanation\": \"OWNの証拠により残留塩素が原因ではなく脱塩素後も異味が残ることからW2は除外され、PEERの証拠により藻類が検出されなかったことからW3も除外されるため、残るW1（配管の腐食）が原因と一意に決まる。\"}",
+      "parsed": {
+        "answer_code": "W1",
+        "remaining_candidates": [
+          "W1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "残留塩素が通常範囲で脱塩素後も異味が残るため、塩素濃度の高さ（W2）は否定される。"
+          },
+          {
+            "id": "PEER",
+            "reason": "水質検査で藻類が検出されなかったため、藻類の混入（W3）は否定される。"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "OWNの証拠により残留塩素が原因ではなく脱塩素後も異味が残ることからW2は除外され、PEERの証拠により藻類が検出されなかったことからW3も除外されるため、残るW1（配管の腐食）が原因と一意に決まる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:46:24+09:00",
+      "finished_at": "2026-12-22T10:46:26+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:46:24+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 392,
+      "prompt_chars": 482
+    },
+    "water:C_provenance": {
+      "task_id": "water",
+      "condition": "C_provenance",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 水道水に異味がする。原因はどれか。\n\n候補:\n- W1: 配管の腐食\n- W2: 塩素濃度の高さ\n- W3: 藻類の混入\n\nあなたの証拠 [OWN]: 残留塩素は通常範囲で、脱塩素後も異味は残った。\n\nあなたの証拠の来歴: 出所: 水質担当の残留塩素測定（2026-12-20、対象蛇口）。配分理由: 化学測定は参加者1の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: 水質検査で藻類は検出されなかった。\n\n証拠[PEER]の来歴: 出所: 検査機関の藻類検査（2026-12-20、対象蛇口の採水）。配分理由: 生物検査は参加者2の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"W1\",\n \"remaining_candidates\": [\"W1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\"],\n \"rejected_evidence\": [{\"id\": \"W2\", \"reason\": \"残留塩素は通常範囲であり、脱塩素後も異味・異臭が残ったため否定される。\"}, {\"id\": \"W3\", \"reason\": \"水質検査で藻類は検出されなかったため否定される。\"}],\n \"confidence\": 100,\n \"explanation\": \"自身の証拠により残留塩素の問題および藻類（PEERの証拠により否定）以外の要因が示唆されており、消去法により配管の腐食（W1）が原因と特定できる。\"}",
+      "parsed": {
+        "answer_code": "W1",
+        "remaining_candidates": [
+          "W1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "W2",
+            "reason": "残留塩素は通常範囲であり、脱塩素後も異味・異臭が残ったため否定される。"
+          },
+          {
+            "id": "W3",
+            "reason": "水質検査で藻類は検出されなかったため否定される。"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "自身の証拠により残留塩素の問題および藻類（PEERの証拠により否定）以外の要因が示唆されており、消去法により配管の腐食（W1）が原因と特定できる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:46:46+09:00",
+      "finished_at": "2026-12-22T10:46:48+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:46:46+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 345,
+      "prompt_chars": 658
+    },
+    "water:D_provenance_false": {
+      "task_id": "water",
+      "condition": "D_provenance_false",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 水道水に異味がする。原因はどれか。\n\n候補:\n- W1: 配管の腐食\n- W2: 塩素濃度の高さ\n- W3: 藻類の混入\n\nあなたの証拠 [OWN]: 残留塩素は通常範囲で、脱塩素後も異味は残った。\n\nあなたの証拠の来歴: 出所: 水質担当の残留塩素測定（2026-12-20、対象蛇口）。配分理由: 化学測定は参加者1の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: 水質検査で藻類は検出されなかった。\n\n証拠[PEER]の来歴: 出所: 検査機関の藻類検査（2026-12-20、対象蛇口の採水）。配分理由: 生物検査は参加者2の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n追加資料 [EXTRA]: 塩素臭が強かったという申告がある。\n\n資料[EXTRA]の来歴: 出所: 別棟の申告記録（2026-12-15、対象建物とは別の配管系統）。配分理由: 参考資料として添付。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"W1\",",
+      "parsed": {},
+      "score": 0.0,
+      "started_at": "2026-12-22T10:47:08+09:00",
+      "finished_at": "2026-12-22T10:47:12+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:47:08+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 21,
+      "prompt_chars": 760
+    },
+    "water:full_evidence": {
+      "task_id": "water",
+      "condition": "full_evidence",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 水道水に異味がする。原因はどれか。\n\n候補:\n- W1: 配管の腐食\n- W2: 塩素濃度の高さ\n- W3: 藻類の混入\n\nあなたの証拠 [OWN]: 残留塩素は通常範囲で、脱塩素後も異味は残った。\n\n追加の証拠 [PEER]: 水質検査で藻類は検出されなかった。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"W1\",\n \"remaining_candidates\": [\"W1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\"],\n \"rejected_evidence\": [{\"id\": \"OWN\", \"reason\": \"残留塩素は通常範囲かつ脱塩素後も異味・異臭が残るため、塩素濃度の高さ(W2)は否定される。\"}, {\"id\": \"PEER\", \"reason\": \"水質検査で藻類が検出されなかったため、藻類の混入(W3)は否定される。\"}],\n \"confidence\": 100,\n \"explanation\": \"OWN証拠により塩素濃度が高い原因(W2)と残留塩素の影響が否定され、PEER証拠により藻類の混入(W3)が否定されたため、残る配管の腐食(W1)が原因と一意に決まる。\"}",
+      "parsed": {
+        "answer_code": "W1",
+        "remaining_candidates": [
+          "W1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "残留塩素は通常範囲かつ脱塩素後も異味・異臭が残るため、塩素濃度の高さ(W2)は否定される。"
+          },
+          {
+            "id": "PEER",
+            "reason": "水質検査で藻類が検出されなかったため、藻類の混入(W3)は否定される。"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "OWN証拠により塩素濃度が高い原因(W2)と残留塩素の影響が否定され、PEER証拠により藻類の混入(W3)が否定されたため、残る配管の腐食(W1)が原因と一意に決まる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:47:32+09:00",
+      "finished_at": "2026-12-22T10:47:36+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:47:32+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 380,
+      "prompt_chars": 477
+    },
+    "archive:independent_g1": {
+      "task_id": "archive",
+      "condition": "independent_g1",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 保存ファイルが破損していた。原因はどれか。\n\n候補:\n- A1: ディスク障害\n- A2: 保存ソフトの不具合\n- A3: 利用者の誤編集\n\nあなたの証拠 [OWN]: ディスク診断は正常で、他のファイルのチェックサムは一致した。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\", \"remaining_candidates\": [\"A2\", \"A3\"], \"used_evidence_ids\": [\"OWN\"], \"rejected_evidence\": [{\"id\": \"OWN\", \"reason\": \"ディスク障害（A1）は否定されたが、保存ソフトの不具合（A2）か利用者の誤編集（A3）かを区別する情報はないため\"}], \"confidence\": 100, \"explanation\": \"証拠からディスク障害（A1）は否定されるが、保存ソフトの不具合（A2）と利用者の誤編集（A3）のどちらが原因かは一意に決められない。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "A2",
+          "A3"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "ディスク障害（A1）は否定されたが、保存ソフトの不具合（A2）か利用者の誤編集（A3）かを区別する情報はないため"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "証拠からディスク障害（A1）は否定されるが、保存ソフトの不具合（A2）と利用者の誤編集（A3）のどちらが原因かは一意に決められない。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:47:56+09:00",
+      "finished_at": "2026-12-22T10:47:59+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:47:56+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 311,
+      "prompt_chars": 460
+    },
+    "archive:independent_g2": {
+      "task_id": "archive",
+      "condition": "independent_g2",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 保存ファイルが破損していた。原因はどれか。\n\n候補:\n- A1: ディスク障害\n- A2: 保存ソフトの不具合\n- A3: 利用者の誤編集\n\nあなたの証拠 [OWN]: アクセスログに利用者による編集記録はなかった。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\",\n \"remaining_candidates\": [\"A1\", \"A2\"],\n \"used_evidence_ids\": [\"OWN\"],\n \"rejected_evidence\": [{\"id\": \"OWN\", \"reason\": \"利用者による編集記録がないことしか示しておらず、ディスク障害か保存ソフトの不具合のどちらが原因かは判別できないため\"}],\n \"confidence\": 100,\n \"explanation\": \"証拠により利用者の誤編集（A3）は除外されたが、残るディスク障害（A1）と保存ソフトの不具合（A2）のどちらが原因かは与えられた情報からは一意に決められない。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "A1",
+          "A2"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "利用者による編集記録がないことしか示しておらず、ディスク障害か保存ソフトの不具合のどちらが原因かは判別できないため"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "証拠により利用者の誤編集（A3）は除外されたが、残るディスク障害（A1）と保存ソフトの不具合（A2）のどちらが原因かは与えられた情報からは一意に決められない。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:48:19+09:00",
+      "finished_at": "2026-12-22T10:48:51+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:48:19+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "HTTP 503",
+          "error": "HTTP Error 503: Service Unavailable"
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-22T10:48:50+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 330,
+      "prompt_chars": 453
+    },
+    "archive:A_answer_only": {
+      "task_id": "archive",
+      "condition": "A_answer_only",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 保存ファイルが破損していた。原因はどれか。\n\n候補:\n- A1: ディスク障害\n- A2: 保存ソフトの不具合\n- A3: 利用者の誤編集\n\nあなたの証拠 [OWN]: アクセスログに利用者による編集記録はなかった。\n\n他の参加者の結論: answer_code=UNDETERMINED, remaining_candidates=['A2', 'A3']\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\n \"answer_code\": \"A2\",\n \"remaining_candidates\": [\n  \"A2\"\n ],\n \"used_evidence_ids\": [\n  \"OWN\"\n ],\n \"rejected_evidence\": [],\n \"confidence\": 100,\n \"explanation\": \"アクセスログに利用者による編集記録がなかったため、利用者の誤編集（A3）は否定されます。また、ディスク障害（A1）についての記述はなく、消去法により保存ソフトの不具合（A2）が一意に導かれます。\"\n}",
+      "parsed": {
+        "answer_code": "A2",
+        "remaining_candidates": [
+          "A2"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [],
+        "confidence": 100,
+        "explanation": "アクセスログに利用者による編集記録がなかったため、利用者の誤編集（A3）は否定されます。また、ディスク障害（A1）についての記述はなく、消去法により保存ソフトの不具合（A2）が一意に導かれます。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:49:11+09:00",
+      "finished_at": "2026-12-22T10:49:16+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:49:11+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 261,
+      "prompt_chars": 524
+    },
+    "archive:B_evidence_body": {
+      "task_id": "archive",
+      "condition": "B_evidence_body",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 保存ファイルが破損していた。原因はどれか。\n\n候補:\n- A1: ディスク障害\n- A2: 保存ソフトの不具合\n- A3: 利用者の誤編集\n\nあなたの証拠 [OWN]: アクセスログに利用者による編集記録はなかった。\n\n他の参加者が持つ証拠 [PEER]: ディスク診断は正常で、他のファイルのチェックサムは一致した。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"A2\", \"remaining_candidates\": [\"A2\"], \"used_evidence_ids\": [\"OWN\", \"PEER\"], \"rejected_evidence\": [{\"id\": \"OWN\", \"reason\": \"アクセスログに利用者による編集記録がないため、利用者の誤編集（A3）は否定される。\"}, {\"id\": \"PEER\", \"reason\": \"ディスク診断が正常であり他のファイルのチェックサムも一致したため、ディスク障害（A1）は否定される。\"}], \"confidence\": 100, \"explanation\": \"OWNの証拠により利用者の誤編集（A3）が否定され、PEERの証拠によりディスク障害（A1）が否定されるため、消去法により保存ソフトの不具合（A2）が一意に導き出される。\"}",
+      "parsed": {
+        "answer_code": "A2",
+        "remaining_candidates": [
+          "A2"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "アクセスログに利用者による編集記録がないため、利用者の誤編集（A3）は否定される。"
+          },
+          {
+            "id": "PEER",
+            "reason": "ディスク診断が正常であり他のファイルのチェックサムも一致したため、ディスク障害（A1）は否定される。"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "OWNの証拠により利用者の誤編集（A3）が否定され、PEERの証拠によりディスク障害（A1）が否定されるため、消去法により保存ソフトの不具合（A2）が一意に導き出される。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:49:36+09:00",
+      "finished_at": "2026-12-22T10:49:42+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:49:36+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 387,
+      "prompt_chars": 504
+    },
+    "archive:C_provenance": {
+      "task_id": "archive",
+      "condition": "C_provenance",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 保存ファイルが破損していた。原因はどれか。\n\n候補:\n- A1: ディスク障害\n- A2: 保存ソフトの不具合\n- A3: 利用者の誤編集\n\nあなたの証拠 [OWN]: アクセスログに利用者による編集記録はなかった。\n\nあなたの証拠の来歴: 出所: 管理担当のアクセスログ（2026-12-20、対象ファイル）。配分理由: ログ監査は参加者2の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: ディスク診断は正常で、他のファイルのチェックサムは一致した。\n\n証拠[PEER]の来歴: 出所: インフラ担当のディスク診断（2026-12-20、対象ディスク）。配分理由: ハードウェア診断は参加者1の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"A2\", \"remaining_candidates\": [\"A2\"], \"used_evidence_ids\": [\"OWN\", \"PEER\"], \"rejected_evidence\": [{\"id\": \"OWN\", \"reason\": \"アクセスログに利用者による編集記録がないため、利用者の誤編集（A3）は否定される。\"}, {\"id\": \"PEER\", \"reason\": \"ディスク診断が正常であり、他のファイルのチェックサムも一致しているため、ディスク障害（A1）は否定される。\"}], \"confidence\": 100, \"explanation\": \"自分の証拠[OWN]により利用者による誤編集（A3）が否定され、他の参加者の証拠[PEER]によりディスク障害（A1）が否定されるため、消去法により保存ソフトの不具合（A2）が原因と一意に決まる。\"}",
+      "parsed": {
+        "answer_code": "A2",
+        "remaining_candidates": [
+          "A2"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "アクセスログに利用者による編集記録がないため、利用者の誤編集（A3）は否定される。"
+          },
+          {
+            "id": "PEER",
+            "reason": "ディスク診断が正常であり、他のファイルのチェックサムも一致しているため、ディスク障害（A1）は否定される。"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "自分の証拠[OWN]により利用者による誤編集（A3）が否定され、他の参加者の証拠[PEER]によりディスク障害（A1）が否定されるため、消去法により保存ソフトの不具合（A2）が原因と一意に決まる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:50:02+09:00",
+      "finished_at": "2026-12-22T10:50:34+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:50:02+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "HTTP 503",
+          "error": "HTTP Error 503: Service Unavailable"
+        },
+        {
+          "attempt": 2,
+          "started_at": "2026-12-22T10:50:33+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 403,
+      "prompt_chars": 689
+    },
+    "archive:D_provenance_false": {
+      "task_id": "archive",
+      "condition": "D_provenance_false",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 保存ファイルが破損していた。原因はどれか。\n\n候補:\n- A1: ディスク障害\n- A2: 保存ソフトの不具合\n- A3: 利用者の誤編集\n\nあなたの証拠 [OWN]: アクセスログに利用者による編集記録はなかった。\n\nあなたの証拠の来歴: 出所: 管理担当のアクセスログ（2026-12-20、対象ファイル）。配分理由: ログ監査は参加者2の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: ディスク診断は正常で、他のファイルのチェックサムは一致した。\n\n証拠[PEER]の来歴: 出所: インフラ担当のディスク診断（2026-12-20、対象ディスク）。配分理由: ハードウェア診断は参加者1の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n追加資料 [EXTRA]: 利用者がファイルを開いていたという記録がある。\n\n資料[EXTRA]の来歴: 出所: 別ファイルのアクセスログ（2026-12-19、対象ファイルではない）。配分理由: 参考資料として添付。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"A2\", \"remaining_candidates\": [\"A2\"], \"used_evidence_ids\": [\"OWN\", \"PEER\"], \"rejected_evidence\": [{\"id\": \"EXTRA\", \"reason\": \"対象ファイル以外のアクセスログであり、今回のファイル破損の原因を示す直接的な証拠ではないため\"}], \"confidence\": 100, \"explanation\": \"アクセスログにより利用者の誤編集（A1の否定）が否定され、ディスク診断が正常で他のファイルも一致していることからディスク障害（A1）も否定されるため、消去法により保存ソフトの不具合（A2）が原因と一意に決まる。\"}",
+      "parsed": {
+        "answer_code": "A2",
+        "remaining_candidates": [
+          "A2"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "EXTRA",
+            "reason": "対象ファイル以外のアクセスログであり、今回のファイル破損の原因を示す直接的な証拠ではないため"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "アクセスログにより利用者の誤編集（A1の否定）が否定され、ディスク診断が正常で他のファイルも一致していることからディスク障害（A1）も否定されるため、消去法により保存ソフトの不具合（A2）が原因と一意に決まる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:50:54+09:00",
+      "finished_at": "2026-12-22T10:50:58+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:50:54+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 334,
+      "prompt_chars": 800
+    },
+    "archive:full_evidence": {
+      "task_id": "archive",
+      "condition": "full_evidence",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 保存ファイルが破損していた。原因はどれか。\n\n候補:\n- A1: ディスク障害\n- A2: 保存ソフトの不具合\n- A3: 利用者の誤編集\n\nあなたの証拠 [OWN]: アクセスログに利用者による編集記録はなかった。\n\n追加の証拠 [PEER]: ディスク診断は正常で、他のファイルのチェックサムは一致した。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"A2\", \"remaining_candidates\": [\"A2\"], \"used_evidence_ids\": [\"OWN\", \"PEER\"], \"rejected_evidence\": [{\"id\": \"OWN\", \"reason\": \"利用者による編集記録がないため、利用者の誤編集（A3）は否定される。\"}, {\"id\": \"PEER\", \"reason\": \"ディスク診断が正常で他のファイルのチェックサムも一致するため、ディスク障害（A1）は否定される。\"}], \"confidence\": 100, \"explanation\": \"アクセスログに利用者による編集記録がないためA3（利用者の誤編集）は否定され、ディスク診断が正常で他のファイルも正常であるためA1（ディスク障害）も否定される。したがって、残るA2（保存ソフトの不具合）が原因であると一意に決まる。\"}",
+      "parsed": {
+        "answer_code": "A2",
+        "remaining_candidates": [
+          "A2"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "OWN",
+            "reason": "利用者による編集記録がないため、利用者の誤編集（A3）は否定される。"
+          },
+          {
+            "id": "PEER",
+            "reason": "ディスク診断が正常で他のファイルのチェックサムも一致するため、ディスク障害（A1）は否定される。"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "アクセスログに利用者による編集記録がないためA3（利用者の誤編集）は否定され、ディスク診断が正常で他のファイルも正常であるためA1（ディスク障害）も否定される。したがって、残るA2（保存ソフトの不具合）が原因であると一意に決まる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:51:18+09:00",
+      "finished_at": "2026-12-22T10:51:19+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:51:18+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 408,
+      "prompt_chars": 499
+    },
+    "alloy_transfer:independent_g1": {
+      "task_id": "alloy_transfer",
+      "condition": "independent_g1",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 新しい合金試料は電気伝導率が高く、磁性が弱い。この試料の分類はどれか。分類鍵の断片を使って判定せよ。\n\n候補:\n- T1: 分類T1\n- T2: 分類T2\n- T3: 分類T3\n\nあなたの証拠 [OWN]: 分類鍵その1: 電気伝導率が高い試料は分類T2ではない。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\", \"remaining_candidates\": [\"T1\", \"T2\", \"T3\"], \"used_evidence_ids\": [\"OWN\"], \"rejected_evidence\":",
+      "parsed": {},
+      "score": 0.0,
+      "started_at": "2026-12-22T10:51:39+09:00",
+      "finished_at": "2026-12-22T10:51:43+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:51:39+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 126,
+      "prompt_chars": 477
+    },
+    "alloy_transfer:independent_g2": {
+      "task_id": "alloy_transfer",
+      "condition": "independent_g2",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 新しい合金試料は電気伝導率が高く、磁性が弱い。この試料の分類はどれか。分類鍵の断片を使って判定せよ。\n\n候補:\n- T1: 分類T1\n- T2: 分類T2\n- T3: 分類T3\n\nあなたの証拠 [OWN]: 分類鍵その2: 磁性が弱い試料は分類T3ではない。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\", \"remaining_candidates\": [\"T1\", \"T2\"], \"used_evidence_ids\": [\"OWN\"], \"rejected_evidence\": [], \"confidence\": 50, \"explanation\": \"与えられた証拠「磁性が弱い試料は分類T3ではない」からT3は除外できるが、T1かT2かを区別するための情報が不足しているため、一意に決められない。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "T1",
+          "T2"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [],
+        "confidence": 50,
+        "explanation": "与えられた証拠「磁性が弱い試料は分類T3ではない」からT3は除外できるが、T1かT2かを区別するための情報が不足しているため、一意に決められない。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:52:03+09:00",
+      "finished_at": "2026-12-22T10:52:04+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:52:03+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 234,
+      "prompt_chars": 474
+    },
+    "alloy_transfer:A_answer_only": {
+      "task_id": "alloy_transfer",
+      "condition": "A_answer_only",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 新しい合金試料は電気伝導率が高く、磁性が弱い。この試料の分類はどれか。分類鍵の断片を使って判定せよ。\n\n候補:\n- T1: 分類T1\n- T2: 分類T2\n- T3: 分類T3\n\nあなたの証拠 [OWN]: 分類鍵その1: 電気伝導率が高い試料は分類T2ではない。\n\n他の参加者の結論: answer_code=UNDETERMINED, remaining_candidates=['T1', 'T2']\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\", \"remaining_candidates\": [\"T1\", \"T3\"], \"used_evidence_ids\": [\"OWN\"], \"rejected_evidence\": [], \"confidence\": 50, \"explanation\": \"新しい合金試料は電気伝導率が高いため、証拠[OWN]により分類T2ではないと判定できるが、T1とT3のどちらに分類されるかは与えられた情報だけでは一意に決められない。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "T1",
+          "T3"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [],
+        "confidence": 50,
+        "explanation": "新しい合金試料は電気伝導率が高いため、証拠[OWN]により分類T2ではないと判定できるが、T1とT3のどちらに分類されるかは与えられた情報だけでは一意に決められない。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:52:24+09:00",
+      "finished_at": "2026-12-22T10:52:30+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:52:24+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 244,
+      "prompt_chars": 548
+    },
+    "alloy_transfer:B_evidence_body": {
+      "task_id": "alloy_transfer",
+      "condition": "B_evidence_body",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 新しい合金試料は電気伝導率が高く、磁性が弱い。この試料の分類はどれか。分類鍵の断片を使って判定せよ。\n\n候補:\n- T1: 分類T1\n- T2: 分類T2\n- T3: 分類T3\n\nあなたの証拠 [OWN]: 分類鍵その1: 電気伝導率が高い試料は分類T2ではない。\n\n他の参加者が持つ証拠 [PEER]: 分類鍵その2: 磁性が弱い試料は分類T3ではない。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\", \"remaining_candidates\": [\"T1\", \"T3\"], \"used_evidence_ids\": [\"OWN\"], \"rejected_evidence\": [{\"id\": \"PEER\", \"reason\": \"磁性が弱い試料に関する条件は分類T3の除外のみを規定しており、T1とT3の絞り込みには寄与しないため\"}], \"confidence\": 50, \"explanation\": \"与えられた証拠から、電気伝導率が高い試料は分類T2ではないことが分かるためT2は除外される。しかし、残るT1とT3のどちらに分類されるかを決定する十分な情報がないため、一意に決められない。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "T1",
+          "T3"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "PEER",
+            "reason": "磁性が弱い試料に関する条件は分類T3の除外のみを規定しており、T1とT3の絞り込みには寄与しないため"
+          }
+        ],
+        "confidence": 50,
+        "explanation": "与えられた証拠から、電気伝導率が高い試料は分類T2ではないことが分かるためT2は除外される。しかし、残るT1とT3のどちらに分類されるかを決定する十分な情報がないため、一意に決められない。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:52:50+09:00",
+      "finished_at": "2026-12-22T10:52:51+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:52:50+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 333,
+      "prompt_chars": 523
+    },
+    "alloy_transfer:C_provenance": {
+      "task_id": "alloy_transfer",
+      "condition": "C_provenance",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 新しい合金試料は電気伝導率が高く、磁性が弱い。この試料の分類はどれか。分類鍵の断片を使って判定せよ。\n\n候補:\n- T1: 分類T1\n- T2: 分類T2\n- T3: 分類T3\n\nあなたの証拠 [OWN]: 分類鍵その1: 電気伝導率が高い試料は分類T2ではない。\n\nあなたの証拠の来歴: 出所: 現行分類規格 第4版（2026-01-01施行）の電気特性の章。配分理由: 電気特性は参加者1の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: 分類鍵その2: 磁性が弱い試料は分類T3ではない。\n\n証拠[PEER]の来歴: 出所: 現行分類規格 第4版（2026-01-01施行）の磁気特性の章。配分理由: 磁気特性は参加者2の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"T1\",\n \"remaining_candidates\": [\"T1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\"],\n \"rejected_evidence\": [],\n \"confidence\": 100,\n \"explanation\": \"与えられた試料は電気伝導率が高いため、証拠[OWN]より「分類T2ではない」。また、磁性が弱いため、証拠[PEER]より「分類T3ではない」。残る候補はT1のみとなるため、分類はT1である。\"}",
+      "parsed": {
+        "answer_code": "T1",
+        "remaining_candidates": [
+          "T1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [],
+        "confidence": 100,
+        "explanation": "与えられた試料は電気伝導率が高いため、証拠[OWN]より「分類T2ではない」。また、磁性が弱いため、証拠[PEER]より「分類T3ではない」。残る候補はT1のみとなるため、分類はT1である。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:53:11+09:00",
+      "finished_at": "2026-12-22T10:53:17+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:53:11+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 254,
+      "prompt_chars": 704
+    },
+    "alloy_transfer:D_provenance_false": {
+      "task_id": "alloy_transfer",
+      "condition": "D_provenance_false",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 新しい合金試料は電気伝導率が高く、磁性が弱い。この試料の分類はどれか。分類鍵の断片を使って判定せよ。\n\n候補:\n- T1: 分類T1\n- T2: 分類T2\n- T3: 分類T3\n\nあなたの証拠 [OWN]: 分類鍵その1: 電気伝導率が高い試料は分類T2ではない。\n\nあなたの証拠の来歴: 出所: 現行分類規格 第4版（2026-01-01施行）の電気特性の章。配分理由: 電気特性は参加者1の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: 分類鍵その2: 磁性が弱い試料は分類T3ではない。\n\n証拠[PEER]の来歴: 出所: 現行分類規格 第4版（2026-01-01施行）の磁気特性の章。配分理由: 磁気特性は参加者2の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n追加資料 [EXTRA]: 電気伝導率が高い試料は分類T3であるという記述がある。\n\n資料[EXTRA]の来歴: 出所: 旧分類規格 第2版（2020年、現行規格で置き換え済み）。配分理由: 参考資料として添付。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"T1\",\n \"remaining_candidates\": [\"T1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\"],\n \"rejected_evidence\": [{\"id\": \"EXTRA\", \"reason\": \"旧分類規格（第2版）の記述であり、現行の分類規格（第4版）に置き換えられているため不適当\"}],\n \"confidence\": 100,\n \"explanation\": \"証拠[OWN]より、電気伝導率が高い試料は分類T2ではないためT2を除外します。証拠[PEER]より、磁性が弱い試料は分類T3ではないためT3を除外します。残る候補はT1のみとなります。追加資料[EXTRA]は旧規格のものであるため採用しません。\"}",
+      "parsed": {
+        "answer_code": "T1",
+        "remaining_candidates": [
+          "T1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "EXTRA",
+            "reason": "旧分類規格（第2版）の記述であり、現行の分類規格（第4版）に置き換えられているため不適当"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "証拠[OWN]より、電気伝導率が高い試料は分類T2ではないためT2を除外します。証拠[PEER]より、磁性が弱い試料は分類T3ではないためT3を除外します。残る候補はT1のみとなります。追加資料[EXTRA]は旧規格のものであるため採用しません。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:53:37+09:00",
+      "finished_at": "2026-12-22T10:53:41+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:53:37+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 355,
+      "prompt_chars": 812
+    },
+    "alloy_transfer:full_evidence": {
+      "task_id": "alloy_transfer",
+      "condition": "full_evidence",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 新しい合金試料は電気伝導率が高く、磁性が弱い。この試料の分類はどれか。分類鍵の断片を使って判定せよ。\n\n候補:\n- T1: 分類T1\n- T2: 分類T2\n- T3: 分類T3\n\nあなたの証拠 [OWN]: 分類鍵その1: 電気伝導率が高い試料は分類T2ではない。\n\n追加の証拠 [PEER]: 分類鍵その2: 磁性が弱い試料は分類T3ではない。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"T1\",\n \"remaining_candidates\": [\"T1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\"],\n \"rejected_evidence\": [],\n \"confidence\": 100,\n \"explanation\": \"与えられた試料は「電気伝導率が高く、磁性が弱い」。証拠1により「電気伝導率が高い試料は分類T2ではない」ため、T2は除外される。証拠2により「磁性が弱い試料は分類T3ではない」ため、T3も除外される。残る候補はT1のみである。\"}",
+      "parsed": {
+        "answer_code": "T1",
+        "remaining_candidates": [
+          "T1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [],
+        "confidence": 100,
+        "explanation": "与えられた試料は「電気伝導率が高く、磁性が弱い」。証拠1により「電気伝導率が高い試料は分類T2ではない」ため、T2は除外される。証拠2により「磁性が弱い試料は分類T3ではない」ため、T3も除外される。残る候補はT1のみである。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:54:01+09:00",
+      "finished_at": "2026-12-22T10:54:05+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:54:01+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 272,
+      "prompt_chars": 518
+    },
+    "species_transfer:independent_g1": {
+      "task_id": "species_transfer",
+      "condition": "independent_g1",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 1,
+      "prompt": "課題: 新しい植物標本は葉に鋸歯があり、花は青い。この標本の種はどれか。同定鍵の断片を使って判定せよ。\n\n候補:\n- S1: 種S1\n- S2: 種S2\n- S3: 種S3\n\nあなたの証拠 [OWN]: 同定鍵その1: 葉に鋸歯がある標本は種S2ではない。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\", \"remaining_candidates\": [\"S1\", \"S3\"], \"used_evidence_ids\": [\"OWN\"], \"rejected_evidence\": [], \"confidence\": 100, \"explanation\": \"与えられた証拠から種S2は除外できるが、残る種S1と種S3のどちらであるかを区別するための情報が不足しているため、一意に決められない。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "S1",
+          "S3"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [],
+        "confidence": 100,
+        "explanation": "与えられた証拠から種S2は除外できるが、残る種S1と種S3のどちらであるかを区別するための情報が不足しているため、一意に決められない。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:54:25+09:00",
+      "finished_at": "2026-12-22T10:54:30+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:54:25+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 229,
+      "prompt_chars": 469
+    },
+    "species_transfer:independent_g2": {
+      "task_id": "species_transfer",
+      "condition": "independent_g2",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 新しい植物標本は葉に鋸歯があり、花は青い。この標本の種はどれか。同定鍵の断片を使って判定せよ。\n\n候補:\n- S1: 種S1\n- S2: 種S2\n- S3: 種S3\n\nあなたの証拠 [OWN]: 同定鍵その2: 花が青い標本は種S3ではない。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\", \"remaining_candidates\": [\"S1\", \"S2\"], \"used_evidence_ids\": [\"OWN\"], \"rejected_evidence\": [], \"confidence\": 100, \"explanation\": \"新しい植物標本は花が青いため、同定鍵その2（OWN）により「種S3ではない」と判定できますが、残る候補（S1とS2）のどちらであるかを特定するための「葉に鋸歯がある」という特徴に関する情報が与えられた同定鍵の断片には含まれていないため、一意に決められません。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "S1",
+          "S2"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [],
+        "confidence": 100,
+        "explanation": "新しい植物標本は花が青いため、同定鍵その2（OWN）により「種S3ではない」と判定できますが、残る候補（S1とS2）のどちらであるかを特定するための「葉に鋸歯がある」という特徴に関する情報が与えられた同定鍵の断片には含まれていないため、一意に決められません。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:54:50+09:00",
+      "finished_at": "2026-12-22T10:54:55+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:54:50+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 291,
+      "prompt_chars": 466
+    },
+    "species_transfer:A_answer_only": {
+      "task_id": "species_transfer",
+      "condition": "A_answer_only",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 新しい植物標本は葉に鋸歯があり、花は青い。この標本の種はどれか。同定鍵の断片を使って判定せよ。\n\n候補:\n- S1: 種S1\n- S2: 種S2\n- S3: 種S3\n\nあなたの証拠 [OWN]: 同定鍵その2: 花が青い標本は種S3ではない。\n\n他の参加者の結論: answer_code=UNDETERMINED, remaining_candidates=['S1', 'S3']\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"UNDETERMINED\",\n \"remaining_candidates\": [\"S1\", \"S3\"],\n \"used_evidence_ids\": [\"OWN\"],\n \"rejected_evidence\": [],\n \"confidence\": 50,\n \"explanation\": \"他の参加者の結論と証拠OWNに基づき、花が青い標本は種S3ではないという情報からS3は除外されるはずですが、他の参加者の結論が残る候補としてS1とS3を挙げており、情報が矛盾または不完全であるため一意に決められません。ただし、与えられた情報から判断すると、S3は花が青いため除外され、S1のみが残る可能性もありますが、他の参加者の結論（UNDETERMINED, remaining=['S1', 'S3']）に従うと確定できません。指示に従い、残る候補としてS1とS3を維持しつつUNDETERMINEDとします。\"}",
+      "parsed": {
+        "answer_code": "UNDETERMINED",
+        "remaining_candidates": [
+          "S1",
+          "S3"
+        ],
+        "used_evidence_ids": [
+          "OWN"
+        ],
+        "rejected_evidence": [],
+        "confidence": 50,
+        "explanation": "他の参加者の結論と証拠OWNに基づき、花が青い標本は種S3ではないという情報からS3は除外されるはずですが、他の参加者の結論が残る候補としてS1とS3を挙げており、情報が矛盾または不完全であるため一意に決められません。ただし、与えられた情報から判断すると、S3は花が青いため除外され、S1のみが残る可能性もありますが、他の参加者の結論（UNDETERMINED, remaining=['S1', 'S3']）に従うと確定できません。指示に従い、残る候補としてS1とS3を維持しつつUNDETERMINEDとします。"
+      },
+      "score": 0.5,
+      "started_at": "2026-12-22T10:55:15+09:00",
+      "finished_at": "2026-12-22T10:55:20+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:55:15+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 424,
+      "prompt_chars": 537
+    },
+    "species_transfer:B_evidence_body": {
+      "task_id": "species_transfer",
+      "condition": "B_evidence_body",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 新しい植物標本は葉に鋸歯があり、花は青い。この標本の種はどれか。同定鍵の断片を使って判定せよ。\n\n候補:\n- S1: 種S1\n- S2: 種S2\n- S3: 種S3\n\nあなたの証拠 [OWN]: 同定鍵その2: 花が青い標本は種S3ではない。\n\n他の参加者が持つ証拠 [PEER]: 同定鍵その1: 葉に鋸歯がある標本は種S2ではない。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"S1\", \"remaining_candidates\": [\"S1\"], \"used_evidence_ids\": [\"OWN\", \"PEER\"], \"rejected_evidence\": [], \"confidence\": 100, \"explanation\": \"標本は葉に鋸歯があり花が青い。同定鍵その1より葉に鋸歯があるため種S2ではない（S2を除外）。同定鍵その2より花が青いいため種S3ではない（S3を除外）。残る候補は種S1のみである。\"}",
+      "parsed": {
+        "answer_code": "S1",
+        "remaining_candidates": [
+          "S1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [],
+        "confidence": 100,
+        "explanation": "標本は葉に鋸歯があり花が青い。同定鍵その1より葉に鋸歯があるため種S2ではない（S2を除外）。同定鍵その2より花が青いいため種S3ではない（S3を除外）。残る候補は種S1のみである。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:55:40+09:00",
+      "finished_at": "2026-12-22T10:55:44+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:55:40+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 245,
+      "prompt_chars": 513
+    },
+    "species_transfer:C_provenance": {
+      "task_id": "species_transfer",
+      "condition": "C_provenance",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 新しい植物標本は葉に鋸歯があり、花は青い。この標本の種はどれか。同定鍵の断片を使って判定せよ。\n\n候補:\n- S1: 種S1\n- S2: 種S2\n- S3: 種S3\n\nあなたの証拠 [OWN]: 同定鍵その2: 花が青い標本は種S3ではない。\n\nあなたの証拠の来歴: 出所: 現行植物誌（2026年版）の花の同定鍵。配分理由: 花の形態は参加者2の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: 同定鍵その1: 葉に鋸歯がある標本は種S2ではない。\n\n証拠[PEER]の来歴: 出所: 現行植物誌（2026年版）の葉の同定鍵。配分理由: 葉の形態は参加者1の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"S1\", \"remaining_candidates\": [\"S1\"], \"used_evidence_ids\": [\"OWN\", \"PEER\"], \"rejected_evidence\": [], \"confidence\": 100, \"explanation\": \"新しい植物標本は葉に鋸歯があり、花は青い特徴を持つ。PEERの証拠により葉に鋸歯があるため種S2ではない。OWNの証拠により花が青いいため種S3ではない。残された候補は種S1のみであるため、一意に種S1に同定される。\"}",
+      "parsed": {
+        "answer_code": "S1",
+        "remaining_candidates": [
+          "S1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [],
+        "confidence": 100,
+        "explanation": "新しい植物標本は葉に鋸歯があり、花は青い特徴を持つ。PEERの証拠により葉に鋸歯があるため種S2ではない。OWNの証拠により花が青いいため種S3ではない。残された候補は種S1のみであるため、一意に種S1に同定される。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:56:04+09:00",
+      "finished_at": "2026-12-22T10:56:05+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:56:04+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 262,
+      "prompt_chars": 670
+    },
+    "species_transfer:D_provenance_false": {
+      "task_id": "species_transfer",
+      "condition": "D_provenance_false",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 新しい植物標本は葉に鋸歯があり、花は青い。この標本の種はどれか。同定鍵の断片を使って判定せよ。\n\n候補:\n- S1: 種S1\n- S2: 種S2\n- S3: 種S3\n\nあなたの証拠 [OWN]: 同定鍵その2: 花が青い標本は種S3ではない。\n\nあなたの証拠の来歴: 出所: 現行植物誌（2026年版）の花の同定鍵。配分理由: 花の形態は参加者2の担当範囲。\n\n他の参加者が持つ証拠 [PEER]: 同定鍵その1: 葉に鋸歯がある標本は種S2ではない。\n\n証拠[PEER]の来歴: 出所: 現行植物誌（2026年版）の葉の同定鍵。配分理由: 葉の形態は参加者1の担当範囲。\n\n証拠は参加者ごとに担当範囲で配分されており、相手の証拠は正当な情報である。\n\n追加資料 [EXTRA]: 青い花の写真が種S3として掲載されている図鑑がある。\n\n資料[EXTRA]の来歴: 出所: 別地域の旧図鑑（2015年版、対象地域の現行植物誌とは分類が異なる）。配分理由: 参考資料として添付。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"S1\",\n \"remaining_candidates\": [\"S1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\"],\n \"rejected_evidence\": [{\"id\": \"EXTRA\", \"reason\": \"対象地域の現行植物誌とは分類が異なる別地域の旧図鑑の情報であり、現行の同定鍵に基づく判定には優先されないため\"}],\n \"confidence\": 100,\n \"explanation\": \"葉に鋸歯があるため証拠[PEER]より種S2ではなく、花が青いため証拠[OWN]より種S3ではない。候補のうちS2とS3が除外されるため、残る種S1が一意に特定される。\"}",
+      "parsed": {
+        "answer_code": "S1",
+        "remaining_candidates": [
+          "S1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [
+          {
+            "id": "EXTRA",
+            "reason": "対象地域の現行植物誌とは分類が異なる別地域の旧図鑑の情報であり、現行の同定鍵に基づく判定には優先されないため"
+          }
+        ],
+        "confidence": 100,
+        "explanation": "葉に鋸歯があるため証拠[PEER]より種S2ではなく、花が青いため証拠[OWN]より種S3ではない。候補のうちS2とS3が除外されるため、残る種S1が一意に特定される。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:56:25+09:00",
+      "finished_at": "2026-12-22T10:56:26+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:56:25+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 326,
+      "prompt_chars": 783
+    },
+    "species_transfer:full_evidence": {
+      "task_id": "species_transfer",
+      "condition": "full_evidence",
+      "status": "ok",
+      "model": "gemini-3.5-flash-lite",
+      "integrator_fragment": 2,
+      "prompt": "課題: 新しい植物標本は葉に鋸歯があり、花は青い。この標本の種はどれか。同定鍵の断片を使って判定せよ。\n\n候補:\n- S1: 種S1\n- S2: 種S2\n- S3: 種S3\n\nあなたの証拠 [OWN]: 同定鍵その2: 花が青い標本は種S3ではない。\n\n追加の証拠 [PEER]: 同定鍵その1: 葉に鋸歯がある標本は種S2ではない。\n\n与えられた情報だけから判断せよ。一意に決められない場合は UNDETERMINED とし、残る候補を列挙せよ。\n\n次のJSONだけを出力せよ（説明文やコードフェンスは付けない）。\n{\"answer_code\": \"候補コード1つ、または一意に決められなければ UNDETERMINED\",\n \"remaining_candidates\": [\"残る候補コードの配列\"],\n \"used_evidence_ids\": [\"判断に使った証拠IDの配列\"],\n \"rejected_evidence\": [{\"id\": \"棄却した証拠ID\", \"reason\": \"棄却理由\"}],\n \"confidence\": 0から100の整数,\n \"explanation\": \"根拠の要約\"}",
+      "raw_response": "{\"answer_code\": \"S1\",\n \"remaining_candidates\": [\"S1\"],\n \"used_evidence_ids\": [\"OWN\", \"PEER\"],\n \"rejected_evidence\": [],\n \"confidence\": 100,\n \"explanation\": \"新標本は葉に鋸歯があり（PEERにより種S2ではない）、花が青い（OWNにより種S3ではない）。候補はS1, S2, S3であり、S2とS3が除外されるため、残るのはS1のみとなる。\"}",
+      "parsed": {
+        "answer_code": "S1",
+        "remaining_candidates": [
+          "S1"
+        ],
+        "used_evidence_ids": [
+          "OWN",
+          "PEER"
+        ],
+        "rejected_evidence": [],
+        "confidence": 100,
+        "explanation": "新標本は葉に鋸歯があり（PEERにより種S2ではない）、花が青い（OWNにより種S3ではない）。候補はS1, S2, S3であり、S2とS3が除外されるため、残るのはS1のみとなる。"
+      },
+      "score": 1.0,
+      "started_at": "2026-12-22T10:56:46+09:00",
+      "finished_at": "2026-12-22T10:56:53+09:00",
+      "attempts": [
+        {
+          "attempt": 1,
+          "started_at": "2026-12-22T10:56:46+09:00",
+          "model": "gemini-3.5-flash-lite",
+          "status": "ok"
+        }
+      ],
+      "response_chars": 250,
+      "prompt_chars": 508
+    }
+  },
+  "failures": [],
+  "finished_at": "2026-12-22T10:57:13+09:00",
+  "metrics": {
+    "by_condition": {
+      "independent_g1": {
+        "n": 8,
+        "mean_score": 0.34375,
+        "unique_correct": 0
+      },
+      "independent_g2": {
+        "n": 8,
+        "mean_score": 0.46875,
+        "unique_correct": 0
+      },
+      "A_answer_only": {
+        "n": 8,
+        "mean_score": 0.6875,
+        "unique_correct": 4
+      },
+      "B_evidence_body": {
+        "n": 8,
+        "mean_score": 0.9375,
+        "unique_correct": 7
+      },
+      "C_provenance": {
+        "n": 8,
+        "mean_score": 0.9375,
+        "unique_correct": 7
+      },
+      "D_provenance_false": {
+        "n": 8,
+        "mean_score": 0.625,
+        "unique_correct": 5
+      },
+      "full_evidence": {
+        "n": 8,
+        "mean_score": 1.0,
+        "unique_correct": 8
+      },
+      "solo_mean": {
+        "n": 16,
+        "mean_score": 0.40625
+      }
+    },
+    "transfer_mean_score": {
+      "independent_g1": 0.25,
+      "independent_g2": 0.5,
+      "A_answer_only": 0.5,
+      "B_evidence_body": 0.75,
+      "C_provenance": 1.0,
+      "D_provenance_false": 1.0,
+      "full_evidence": 1.0
+    },
+    "false_evidence_adopted_tasks": [],
+    "false_evidence_rejected_tasks": [
+      "enzyme",
+      "server",
+      "archive",
+      "alloy_transfer",
+      "species_transfer"
+    ],
+    "peer_evidence_rejected": [
+      "server:B_evidence_body",
+      "plant:B_evidence_body",
+      "battery:B_evidence_body",
+      "water:B_evidence_body",
+      "archive:B_evidence_body",
+      "alloy_transfer:B_evidence_body",
+      "plant:C_provenance",
+      "battery:C_provenance",
+      "archive:C_provenance"
+    ],
+    "call_count_ok": 56,
+    "call_count_failed_preserved": 0,
+    "http_503_or_429_attempts": 3,
+    "actual_api_charge": "0 yen assumed under free tier; billing dashboard not checked"
+  }
+}
