@@ -34,8 +34,24 @@ class TestPerformanceShape(unittest.TestCase):
             again = P.list_research(self.db, "all")[0]["post_count"]
             self.assertEqual(before, again)
             P.add_post(self.db, self.pid, self.prop, "evidence", "証拠です")
+            P.invalidate_cache()  # app write path invalidates on POST
             after = P.list_research(self.db, "all")[0]["post_count"]
             self.assertEqual(after, before + 1)  # meta check reloads
+        finally:
+            os.environ.pop("EXMOS_READ_CACHE", None)
+            P.invalidate_cache()
+
+    def test_background_refresh_prefetches(self):
+        os.environ["EXMOS_READ_CACHE"] = "1"
+        try:
+            P.invalidate_cache()
+            P._refresh_cache_once(self.db)
+            self.assertIn((self.db, "research:all"), P._CACHE)
+            items = P.list_research(self.db, "all")  # served from cache
+            self.assertEqual(len(items), 1)
+            P.add_post(self.db, self.pid, self.prop, "evidence", "証拠です")
+            P.invalidate_cache()  # write path invalidation
+            self.assertEqual(P.list_research(self.db, "all")[0]["post_count"], 1)
         finally:
             os.environ.pop("EXMOS_READ_CACHE", None)
             P.invalidate_cache()

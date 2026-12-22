@@ -654,6 +654,16 @@ def _ranking_uncached(db):
 _CACHE={}
 _CACHE_LOCK=threading.Lock()
 _CACHE_TTL=30.0
+# Background prefetch (Funayama, 2026-12-22): keep display data
+# fetched/held in the background like a backup, so a page view only
+# needs the update-timestamp check and the signed-in account's own
+# data. A background thread revalidates the meta signature and
+# reloads changed lists ahead of time; entries validated within
+# _CACHE_FRESH seconds are served without even the meta query.
+# Any write through this process invalidates immediately, so a
+# post is reflected on the next page view.
+_CACHE_FRESH=10.0
+_bg_started=False
 
 def _cache_enabled(db):
     return mh._turso_mode(db) or os.environ.get("EXMOS_READ_CACHE")=="1"
@@ -675,20 +685,65 @@ def _meta_signature(db):
 def _cached(db,key,loader):
     if not _cache_enabled(db):
         return loader()
-    sig=_meta_signature(db)
     now_t=time.time()
     with _CACHE_LOCK:
         hit=_CACHE.get((db,key))
+        if hit and now_t-hit[3]<_CACHE_FRESH:
+            return copy.deepcopy(hit[2])
+    sig=_meta_signature(db)
+    with _CACHE_LOCK:
+        hit=_CACHE.get((db,key))
         if hit and hit[0]==sig and now_t-hit[1]<_CACHE_TTL:
+            _CACHE[(db,key)]=(sig,hit[1],hit[2],now_t)
             return copy.deepcopy(hit[2])
     value=loader()
     with _CACHE_LOCK:
-        _CACHE[(db,key)]=(sig,now_t,copy.deepcopy(value))
+        _CACHE[(db,key)]=(sig,now_t,copy.deepcopy(value),now_t)
     return value
 
 def invalidate_cache():
     with _CACHE_LOCK:
         _CACHE.clear()
+
+def _refresh_cache_once(db):
+    """Background revalidation: meta check first, reload only what
+    changed, and prefetch the main display lists."""
+    loaders=[("research:discussing",
+              lambda:_list_research_uncached(db,"discussing")),
+             ("research:all",lambda:_list_research_uncached(db,"all")),
+             ("ranking",lambda:_ranking_uncached(db)),
+             ("ledger",lambda:_public_ledger_uncached(db))]
+    sig=_meta_signature(db)
+    now_t=time.time()
+    for key,loader in loaders:
+        with _CACHE_LOCK:
+            hit=_CACHE.get((db,key))
+        if hit and hit[0]==sig:
+            with _CACHE_LOCK:
+                _CACHE[(db,key)]=(sig,hit[1],hit[2],now_t)
+        else:
+            value=loader()
+            with _CACHE_LOCK:
+                _CACHE[(db,key)]=(sig,now_t,copy.deepcopy(value),now_t)
+
+def start_background_refresh(db, interval=20.0):
+    """Daemon thread keeping the display cache warm (remote DB only).
+    Failures are swallowed and retried next cycle; page views still
+    work via the meta check."""
+    global _bg_started
+    if _bg_started or not _cache_enabled(db):
+        return False
+    _bg_started=True
+    def loop():
+        while True:
+            try:
+                _refresh_cache_once(db)
+            except Exception:
+                pass
+            time.sleep(interval)
+    threading.Thread(target=loop,daemon=True,
+                     name="exmos-cache-refresh").start()
+    return True
 
 
 def ranking(db):

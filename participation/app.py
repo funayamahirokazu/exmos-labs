@@ -717,6 +717,12 @@ def make_handler(db):
             return [("Set-Cookie",f"exmos_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{secure}"),
                     ("Set-Cookie",f"exmos_csrf=; SameSite=Lax; Path=/; Max-Age=0{secure}")]
         def do_POST(self):
+            try:
+                self._do_post_impl()
+            finally:
+                # Writes must reflect on the next page view.
+                P.invalidate_cache()
+        def _do_post_impl(self):
             u=urlparse(self.path); session,token=self._session()
             try:
                 raw=self._read_body(); form,attachment=self._parse_form(raw)
@@ -896,5 +902,8 @@ if __name__=="__main__":
         seeded=seed_mod.seed_initial_research(db)
         print(f"initial research threads: {len(seeded['thread_ids'])}"
               f" (created {len(seeded['threads_created'])})")
+    # Background prefetch: keep display lists warm so page views only
+    # check update timestamps + the signed-in account's own data.
+    P.start_background_refresh(db)
     print(f"ExMOS research platform (test) http://{host}:{port}")
     ThreadingHTTPServer((host,port),make_handler(db)).serve_forever()
