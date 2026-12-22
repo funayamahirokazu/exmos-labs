@@ -73,7 +73,7 @@ class TestFullBackup(unittest.TestCase):
         with mock.patch.dict(os.environ, {"EXMOS_BACKUP_PASSPHRASE": "test-pass"}):
             result = bk.backup(out, db=self.db)
         self.assertTrue(result["encrypted"])
-        self.assertTrue(result["path"].endswith(".jsonl.enc"))
+        self.assertTrue(result["path"].endswith(".jsonl.gz.enc"))
         blob = open(result["path"], "rb").read()
         self.assertNotIn(b"p1@example.jp", blob)
         self.assertNotIn(b"dummyhash", blob)
@@ -102,6 +102,25 @@ class TestFullBackup(unittest.TestCase):
             bk.restore_backup(result["path"], dest, "test-pass")
         with self.assertRaises(ValueError):  # wrong passphrase
             bk.verify_backup(result["path"], "wrong")
+
+    def test_attachment_compressed_and_restored(self):
+        con = sqlite3.connect(self.db)
+        payload = b"A" * 100000  # highly compressible attachment body
+        con.execute("INSERT INTO attachments VALUES('att1','post1','a.txt',"
+                    "'text/plain',?,?,'2026-12-22')", (len(payload), payload))
+        con.commit(); con.close()
+        out = os.path.join(self.dir, "bk3")
+        with mock.patch.dict(os.environ, {"EXMOS_BACKUP_PASSPHRASE": "test-pass"}):
+            result = bk.backup(out, db=self.db)
+        self.assertEqual(result["attachment_count"], 1)
+        self.assertEqual(result["attachment_bytes"], len(payload))
+        self.assertLess(result["compressed_bytes"], result["raw_bytes"] // 5)
+        dest = os.path.join(self.dir, "att-restored.db")
+        bk.restore_backup(result["path"], dest, "test-pass")
+        con = sqlite3.connect(dest)
+        self.assertEqual(con.execute(
+            "SELECT data FROM attachments WHERE id='att1'").fetchone()[0], payload)
+        con.close()
 
     def test_memory_only_plaintext_backup_still_works(self):
         db = os.path.join(self.dir, "mem.db")

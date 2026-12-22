@@ -19,14 +19,16 @@ Sensitive-data handling (fail-safe):
   and users simply log in again after a restore.
 
 Usage: python3 org/backup.py <backup_dir>
-Writes exmos_backup_<date>.jsonl (+ .sha256), or .jsonl.enc when
+Writes exmos_backup_<date>.jsonl.gz (+ .sha256), or .jsonl.gz.enc when
+gzip compression (attachment bodies included) is always applied before
+encryption; older uncompressed backups remain readable.
 EXMOS_BACKUP_PASSPHRASE is set, then verifies the export parses,
 row counts match the source DB, and a restore into a temp DB
 reproduces the same counts. Backup files stay out of Git.
 Restore: restore_backup(path, dest_db) -- dest must be a new/empty
 DB; existing data is never overwritten or deleted.
 """
-import base64, hashlib, hmac, json, os, re, secrets, sqlite3, sys, tempfile
+import base64, gzip, hashlib, hmac, json, os, re, secrets, sqlite3, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "memory_hub"))
 import memory_hub as mh
 
@@ -108,6 +110,7 @@ def build_backup(db=None):
     try:
         tables, indexes = _discover(con)
         lines, counts, excluded, sensitive = [], {}, {}, False
+        attachment_bytes = 0
         for name in sorted(tables):
             total = con.execute(f"SELECT COUNT(*) FROM {_qident(name)}").fetchone()[0]
             if name in EPHEMERAL_TABLES:
@@ -121,6 +124,8 @@ def build_backup(db=None):
             if rows and name in SENSITIVE_TABLES:
                 sensitive = True
             for row in rows:
+                if name == "attachments" and isinstance(row.get("data"), (bytes, bytearray)):
+                    attachment_bytes += len(row["data"])
                 for (t, c) in SENSITIVE_COLUMNS:
                     if t == name and row.get(c):
                         sensitive = True
@@ -131,7 +136,9 @@ def build_backup(db=None):
         con.close()
     meta = {"format": FORMAT_VERSION, "created_at": mh.now(), "source_db": str(db),
             "tables": tables, "indexes": indexes, "counts": counts,
-            "excluded_ephemeral_rows": excluded, "contains_sensitive": sensitive}
+            "excluded_ephemeral_rows": excluded, "contains_sensitive": sensitive,
+            "attachment_count": counts.get("attachments", 0),
+            "attachment_bytes": attachment_bytes}
     head = json.dumps({"table": "__meta__", "row": meta}, ensure_ascii=False)
     return ("\n".join([head] + lines) + "\n").encode("utf-8"), meta
 
@@ -158,8 +165,10 @@ def _read_backup_file(path, passphrase=None):
         if not passphrase:
             raise ValueError("encrypted backup: passphrase required "
                              "(EXMOS_BACKUP_PASSPHRASE)")
-        return decrypt_bytes(blob, passphrase)
-    return blob
+        blob = decrypt_bytes(blob, passphrase)
+    if blob[:2] == b"\x1f\x8b":  # gzip (current format)
+        return gzip.decompress(blob)
+    return blob  # older uncompressed backups
 
 def verify_backup(path, passphrase=None):
     """Parse + count-check a backup file against its own metadata."""
@@ -240,14 +249,16 @@ def backup(backup_dir, db=None):
             "backup contains participant data / password hashes; refusing "
             "plaintext backup. Set EXMOS_BACKUP_PASSPHRASE to encrypt it.")
     stamp = mh.now()[:10]
-    path = os.path.join(backup_dir, f"exmos_backup_{stamp}.jsonl")
+    path = os.path.join(backup_dir, f"exmos_backup_{stamp}.jsonl.gz")
     digest = hashlib.sha256(data).hexdigest()
+    # Compress first (attachment bodies included), then encrypt.
+    compressed = gzip.compress(data, compresslevel=9, mtime=0)
     encrypted = bool(passphrase)
     if encrypted:
         path += ".enc"
-        _write_private(path, encrypt_bytes(data, passphrase))
+        _write_private(path, encrypt_bytes(compressed, passphrase))
     else:
-        _write_private(path, data)
+        _write_private(path, compressed)
         _write_private(path + ".sha256", (digest + "\n").encode())
     # Verify what landed on disk: parse, counts vs meta, and a real
     # restore into a throwaway DB reproducing the same counts.
@@ -257,6 +268,10 @@ def backup(backup_dir, db=None):
                                   passphrase or None)
     assert restored["counts"] == meta["counts"]
     return {"path": path, "rows": checked["rows"], "sha256": digest,
+            "raw_bytes": len(data), "compressed_bytes": len(compressed),
+            "file_bytes": os.path.getsize(path),
+            "attachment_count": meta.get("attachment_count", 0),
+            "attachment_bytes": meta.get("attachment_bytes", 0),
             "counts": meta["counts"], "encrypted": encrypted,
             "excluded_ephemeral_rows": meta["excluded_ephemeral_rows"]}
 
