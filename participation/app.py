@@ -79,6 +79,13 @@ def purchase_unavailable_notice(lang):
             f'{t(lang,"現在は無料の限定テスト運用中のため、クレジットの購入・決済はまだご利用いただけません。料金の表示は将来の制度案内であり、現在お支払いいただくことはありません。テスト参加者には管理者からテスト用クレジットを無償で付与します。","We are currently running a free limited test operation, so credit purchase and payment are not available yet. The prices shown describe the planned system; no payment is requested now. Test participants receive test credits granted free of charge by the administrator.")}'
             f'</p>')
 
+def deadline_postponed_notice(lang):
+    """Shown while review deadlines are postponed until participation
+    grows (default). Existing deadline data is kept, not deleted."""
+    if not P.review_deadline_postponed(): return ""
+    return t(lang,"審査期限は参加者が増えるまで先送り中です（議論は継続します）。",
+             "Review deadlines are postponed until participation grows (discussion continues).")
+
 def layout(lang,title,body,session=None):
     other="en" if lang=="ja" else "ja"
     account=(f'<a href="/mypage?lang={lang}">{E(session["name"])}'
@@ -120,6 +127,7 @@ def research_cards(items,lang):
 <p class=meta>{t(lang,'提案者','Proposer')}: {E(x['participant'])} · {t(lang,'参加人数','Participants')}: {x['participant_count']}
 · {t(lang,'投稿数','Posts')}: {x['post_count']} · {t(lang,'最終更新','Updated')}: {E(x['last_activity'][:16].replace('T',' '))}
 · {t(lang,'審査','Review')}: {E(status_label(x['status'],lang))}</p>
+{('<p class=meta>'+deadline_postponed_notice(lang)+'</p>') if x['status']=='submitted' and deadline_postponed_notice(lang) else ''}
 <a class=btn href="/research/{x['id']}?lang={lang}">{t(lang,'スレッドを開く','Open thread')}</a></div></details>""")
     return "".join(out)
 
@@ -258,7 +266,7 @@ def thread_page(db,lang,session,csrf,item,q):
 <dt>{t(lang,'何を明らかにしたいか','Goal')}</dt><dd>{E(item['goal'])}</dd>
 <dt>{t(lang,'検証・反証してほしいこと','Please verify / refute')}</dt><dd>{E(item['verification_request'])}</dd></dl>
 <p class=meta>{t(lang,'提案者','Proposer')}: {E(item['participant'])} · {t(lang,'作成','Created')}: {E(item['created_at'][:16].replace('T',' '))}
-· {t(lang,'議論期間','Discussion until')}: {E((item['discussion_ends_at'] or '')[:16].replace('T',' '))}
+· {t(lang,'議論期間','Discussion until')}: {E((item['discussion_ends_at'] or '')[:16].replace('T',' '))}{('（'+deadline_postponed_notice(lang)+'）') if item['status']=='submitted' and deadline_postponed_notice(lang) else ''}
 · {t(lang,'参加人数','Participants')}: {item['participant_count']} · {t(lang,'投稿数','Posts')}: {item['post_count']}</p>
 {('<p><strong>'+t(lang,'審査理由','Review reason')+':</strong> '+E(item['review_reason'])+'</p>') if item.get('review_reason') else ''}
 {('<p class=meta>'+t(lang,'由来の研究','Origin research')+f': <a href="/research/{E(item["origin_proposal_id"])}?lang={lang}">{E(item["origin_proposal_id"])}</a>'

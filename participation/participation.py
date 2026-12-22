@@ -26,6 +26,16 @@ PRICES = {1: 500, 12: 5000}  # credits -> JPY
 LEGAL_VERSIONS = {"terms": "1.2", "privacy": "1.2",
                   "tokushoho": "1.2", "credits": "1.2"}
 CREDIT_VALID_DAYS = 160  # newly issued lots only; existing lots unchanged
+# Review deadlines are postponed until participation grows (Funayama,
+# 2026-12-22): threads stay in discussion and never move to review,
+# completion, or rejection automatically. Set
+# EXMOS_REVIEW_DEADLINE_POSTPONED=0 to resume the normal deadlines
+# (7-day discussion, 72h idle candidate, day-14 review). Resuming is
+# Funayama's decision; do not resume automatically. Admin manual
+# actions (extend/reopen/hold/forced review) work either way.
+# See docs/REVIEW_DEADLINE_POSTPONEMENT.md.
+def review_deadline_postponed():
+    return os.environ.get("EXMOS_REVIEW_DEADLINE_POSTPONED", "1") != "0"
 REVIEW_ITEMS = ["独創性", "実装可能性", "市場価値", "AI性能", "ExMOS適合性", "現理性"]
 POINTS_ACCEPTED = 10
 
@@ -1155,9 +1165,16 @@ def evaluate_lifecycle(db, prop_id, at=None):
     elif age_days>=7: state="review_due"
     elif idle_hours>=72 and age_days>=3: state="review_candidate"
     else: state="discussing"
+    postponed=review_deadline_postponed() and item["status"]=="submitted"
+    would_be_state=state
+    if postponed:
+        # Deadline postponed: keep discussing; the recorded
+        # discussion_ends_at data is kept, not deleted or rewritten.
+        state="discussing"
     return {"proposal_id":prop_id,"state":state,"age_days":round(age_days,3),
             "idle_hours":round(idle_hours,2),"valuable_recent_posts":valuable,
             "recent_authors":len(authors),"active":active,
+            "deadline_postponed":postponed,"would_be_state":would_be_state,
             "discussion_ends_at":item["discussion_ends_at"]}
 
 def extend_discussion(db, prop_id, days=7):
@@ -1191,7 +1208,10 @@ def start_review(db, prop_id, gemini_transport=None, force=False, at=None):
         if life["state"]=="extend":
             extend_discussion(db,prop_id)
             return {"started":False,"reason":"active discussion extended","lifecycle":life}
-        return {"started":False,"reason":"discussion period not finished","lifecycle":life}
+        reason=("review deadline postponed until participation grows"
+                if life.get("deadline_postponed")
+                else "discussion period not finished")
+        return {"started":False,"reason":reason,"lifecycle":life}
     item=get_research(db,prop_id,include_private=True)
     recipients={item["participant_id"]} | {p["participant_id"] for p in item["posts"] if p["participant_id"]}
     for pid in recipients:

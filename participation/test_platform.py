@@ -47,6 +47,9 @@ class TestPlatform(unittest.TestCase):
         con.commit(); con.close()
         self.assertEqual(P.balance(self.db,self.pid2),0)
     def test_lifecycle_and_review_thread_context_notifications(self):
+        # Normal deadlines apply only when postponement is switched off.
+        os.environ["EXMOS_REVIEW_DEADLINE_POSTPONED"]="0"
+        self.addCleanup(os.environ.pop,"EXMOS_REVIEW_DEADLINE_POSTPONED",None)
         prop=self.make_research(); P.checkout_test(self.db,self.pid2,1)
         P.add_post(self.db,self.pid2,prop,"evidence","重要な証拠を提示します。"*8,
                    evidence_url="https://example.com",important=True)
