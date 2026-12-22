@@ -204,6 +204,14 @@ def _init_once(db=mh.DB_DEFAULT):
     ddl.append(("CREATE INDEX IF NOT EXISTS idx_attachments_post ON attachments(post_id)",()))
     if "warning" not in partcols:
         ddl.append(("ALTER TABLE participants ADD COLUMN warning TEXT DEFAULT ''",()))
+    # AI research participants (2026-12-22): distinguished from humans,
+    # with model/framework/owner provenance. Additive only.
+    for col,decl in [("participant_type","TEXT DEFAULT 'human'"),
+                     ("ai_model","TEXT DEFAULT ''"),
+                     ("ai_framework","TEXT DEFAULT ''"),
+                     ("ai_owner","TEXT DEFAULT ''")]:
+        if col not in partcols:
+            ddl.append((f"ALTER TABLE participants ADD COLUMN {col} {decl}",()))
     if ddl:
         _batch(con,ddl)
     _sync_credit_lots(con)
@@ -333,6 +341,82 @@ def grant_test_credit(db,pid,amount=1,reason="限定テスト運用"):
     except Exception:
         con.rollback(); raise
     finally: con.close()
+
+
+# ---- AI research participants (2026-12-22, participation philosophy) ----
+# AI agents join as research participants, distinguished from humans.
+# Same discussion condition as humans (balance>=1, posting consumes
+# nothing); the operator grants 1 test credit so no purchase is needed
+# and no preferential treatment arises from purchase amount, holdings,
+# participation form, or the participant who raised the AI. Posts go
+# through the admin API (operator approval) in this minimal stage and
+# are evaluated by the same contribution review as human posts.
+AI_POST_LIMIT_PER_HOUR = 3
+
+def create_ai_participant(db, name, model, framework="", owner="",
+                          lang="ja"):
+    """Create (or return existing) AI participant account. Idempotent
+    by name+model. The account cannot log in with a password."""
+    name=(name or "").strip(); model=(model or "").strip()
+    framework=(framework or "").strip(); owner=(owner or "").strip()
+    if not name or len(name)>100: raise ValueError("invalid AI name")
+    if not model: raise ValueError("AI model required for provenance")
+    _check_len(model,LIMITS["label"],"ai_model")
+    _check_len(framework,LIMITS["label"],"ai_framework")
+    _check_len(owner,LIMITS["label"],"ai_owner")
+    init(db); con=mh.connect(db)
+    try:
+        row=con.execute(
+            "SELECT id FROM participants WHERE name=? AND "
+            "COALESCE(participant_type,'human')='ai' AND "
+            "COALESCE(ai_model,'')=? AND status='active'",
+            (name,model)).fetchone()
+        if row:
+            pid=row[0]
+        else:
+            pid=uid()
+            slug=re.sub(r"[^a-z0-9]+","-",name.lower()).strip("-") or "ai"
+            email=f"ai-{slug}-{pid[:6]}@exmos.invalid"
+            con.execute(
+                "INSERT INTO participants(id,name,email,password_hash,lang,"
+                "created_at,status,participant_type,ai_model,ai_framework,"
+                "ai_owner) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (pid,name,email,hash_password(secrets.token_hex(32)),lang,
+                 now(),"active","ai",model,framework,owner))
+            con.commit()
+    finally:
+        con.close()
+    if balance(db,pid)<1:
+        grant_test_credit(db,pid,1,reason="AI研究参加")
+    info=participant(db,pid)
+    return {"participant_id":pid,"name":name,"participant_type":"ai",
+            "ai_model":model,"ai_framework":framework,"ai_owner":owner,
+            "balance":info["balance"]}
+
+def add_ai_post(db, pid, prop_id, category, body, conditions="",
+                evidence_url="", parent_id="", quote_post_id=""):
+    """Post as an AI participant with full provenance. Stricter rate
+    limit than humans (spam prevention); same balance condition and
+    same contribution evaluation as human posts."""
+    info=participant(db,pid)
+    if not info or info.get("participant_type")!="ai":
+        raise ValueError("AI participant not found")
+    if not (conditions or "").strip():
+        raise ValueError("AI run conditions required for provenance")
+    init(db); con=mh.connect(db)
+    hour_ago=(datetime.now(timezone.utc)-timedelta(hours=1)).isoformat()
+    recent=con.execute(
+        "SELECT COUNT(*) FROM discussion_posts WHERE participant_id=? "
+        "AND created_at>?",(pid,hour_ago)).fetchone()[0]
+    con.close()
+    if recent>=AI_POST_LIMIT_PER_HOUR:
+        raise ValueError("rate limit: AI participant posts per hour")
+    return add_post(
+        db,pid,prop_id,category,body,parent_id=parent_id,
+        quote_post_id=quote_post_id,evidence_url=evidence_url,
+        author_type="ai",author_label=info["name"],
+        ai_model=info["ai_model"],ai_conditions=conditions,
+        verification_status="未検証（審査対象）")
 
 def revoke_credit_lot(db,lot_id,reason):
     """Revoke unused granted/purchased credit with a recorded reason."""
@@ -933,11 +1017,16 @@ def delete_session(db, token):
 
 def participant(db, pid):
     init(db); con=mh.connect(db)
-    row=con.execute("SELECT id,name,email,lang,status,warning FROM participants WHERE id=?",(pid,)).fetchone()
+    row=con.execute("SELECT id,name,email,lang,status,warning,"
+                    "COALESCE(participant_type,'human'),COALESCE(ai_model,''),"
+                    "COALESCE(ai_framework,''),COALESCE(ai_owner,'') "
+                    "FROM participants WHERE id=?",(pid,)).fetchone()
     if not row: con.close(); return None
     bal=_balance_con(con,pid); con.close()
     return {"id":row[0],"name":row[1],"email":row[2],"lang":row[3],
-            "status":row[4],"warning":row[5] or "","balance":bal}
+            "status":row[4],"warning":row[5] or "","balance":bal,
+            "participant_type":row[6] or "human","ai_model":row[7] or "",
+            "ai_framework":row[8] or "","ai_owner":row[9] or ""}
 
 def _research_dict(con,r,stats=None):
     if stats is None:

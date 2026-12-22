@@ -6,3 +6,4 @@ outputs/*.jsonl
 outputs/checkpoints.sqlite
 .env
 *.sqlite
+.venv-adk/

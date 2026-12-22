@@ -905,6 +905,22 @@ def make_handler(db):
                     if not self._admin_gate(): return
                     return self._send(200,P.issue_password_reset(
                         db,form["email"][0]))
+                if u.path=="/admin/ai-participants":
+                    # AI research participants (operator approval stage).
+                    if not self._admin_gate(): return
+                    return self._send(200,P.create_ai_participant(
+                        db,form["name"][0],form["model"][0],
+                        form.get("framework",[""])[0],
+                        form.get("owner",[""])[0],
+                        form.get("lang",["ja"])[0]))
+                if u.path=="/admin/ai-posts":
+                    if not self._admin_gate(): return
+                    post=P.add_ai_post(
+                        db,form["participant_id"][0],form["proposal_id"][0],
+                        form["category"][0],form["body"][0],
+                        conditions=form.get("conditions",[""])[0],
+                        evidence_url=form.get("evidence_url",[""])[0])
+                    return self._send(200,{"post_id":post})
                 if u.path=="/admin/grant-test-credit":
                     # Limited test operation: admin grants free test
                     # credits (reason recorded, 160-day expiry).
