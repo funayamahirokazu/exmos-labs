@@ -8,7 +8,7 @@ Experience-memory store shared by humans and AI agents.
 - CLI + HTTP REST API + tiny web UI. No external dependencies.
 """
 import argparse, json, os, sqlite3, sys, uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -18,6 +18,12 @@ APPROVAL_CATEGORIES = {"payment", "contract", "external_send", "publish", "perso
 
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+JST = timezone(timedelta(hours=9))  # 日本標準時（夏時間なし）
+
+def today_jst():
+    """日次レポートの日付は運用タイムゾーン（Asia/Tokyo）の日付を使う。"""
+    return datetime.now(JST).date().isoformat()
 
 def connect(db=DB_DEFAULT):
     con = sqlite3.connect(db)
@@ -155,7 +161,7 @@ def daily_report(db):
     recent = [dict(r) for r in con.execute(
         "SELECT actor,action,target,detail,created_at FROM events ORDER BY created_at DESC LIMIT 20")]
     con.close()
-    lines = [f"# ExMOS Labs 日次経営レポート ({now()[:10]})", "",
+    lines = [f"# ExMOS Labs 日次経営レポート ({today_jst()})", "",
              f"- 有効な記憶: {mem} 件", f"- タスク: {counts or 'なし'}",
              f"- 人間の承認待ち: {pend} 件", "", "## 直近の活動"]
     lines += [f"- {e['created_at']} [{e['actor']}] {e['action']} {e['detail']}" for e in recent] or ["- なし"]

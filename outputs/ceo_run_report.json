@@ -1,25 +1,12 @@
 {
-  "ran_at": "2026-12-21T13:55:13+00:00",
-  "dispatched": 2,
+  "ran_at": "2026-12-21T23:39:47+00:00",
+  "dispatched": 1,
   "results": [
     {
-      "task": "Memory HubにMCPアダプタを追加",
+      "task": "Exp-003実施（証拠共有方法の比較実験）",
       "owner": "rnd",
-      "status": "done",
-      "summary": "Memory Hubテスト合格",
-      "artifact": "/home/hatch/workspace/goals/exmos-labs-ai/files/ExMOS_Labs/outputs/rnd_report.md",
-      "checks": {
-        "artifact_exists": true,
-        "has_source": true,
-        "confidence_stated": true,
-        "worker_ok": true
-      }
-    },
-    {
-      "task": "最初の公開記事ドラフト作成（公開は承認制）",
-      "owner": "marketing",
       "status": "approval_requested",
-      "approval_id": "4beecc7d650e"
+      "approval_id": "b15d4ff98c91"
     }
   ]
 }
