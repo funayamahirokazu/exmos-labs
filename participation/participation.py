@@ -1227,9 +1227,9 @@ def related_memories(db, prop_id, limit=10):
     init(db); con=mh.connect(db)
     linked=[r[0] for r in con.execute(
         "SELECT memory_id FROM research_memory_links WHERE proposal_id=? ORDER BY created_at DESC",(prop_id,))]
+    row=con.execute("SELECT title FROM proposals WHERE id=?",(prop_id,)).fetchone()
     con.close()
-    item=get_research(db,prop_id,include_private=True)
-    found=mh.search_memories(db,(item["title"][:20] if item else ""),limit=limit)
+    found=mh.search_memories(db,(row[0][:20] if row else ""),limit=limit)
     seen=set(); out=[]
     for m in found:
         if m["id"] not in seen:
@@ -1237,9 +1237,11 @@ def related_memories(db, prop_id, limit=10):
     return {"linked_memory_ids":linked,"memories":out[:limit]}
 
 def related_research(db, prop_id, limit=5):
-    item=get_research(db,prop_id,include_private=True)
-    if not item: return []
-    words={w for w in (item["title"]+" "+item["problem"]).replace("、"," ").split() if len(w)>=2}
+    init(db); con=mh.connect(db)
+    row=con.execute("SELECT title,problem FROM proposals WHERE id=?",
+                    (prop_id,)).fetchone(); con.close()
+    if not row: return []
+    words={w for w in (row[0]+" "+(row[1] or "")).replace("、"," ").split() if len(w)>=2}
     scored=[]
     for other in list_research(db,"all"):
         if other["id"]==prop_id: continue
@@ -1278,8 +1280,20 @@ def evaluate_lifecycle(db, prop_id, at=None):
     """7-day standard discussion; idle 72h => review candidate; active at
     day 7 => extend; day 14 => review. Activity values new evidence,
     refutation, hypothesis improvement etc., not post count alone."""
-    item=get_research(db,prop_id,include_private=True)
-    if not item: raise ValueError("research not found")
+    init(db); con=mh.connect(db)
+    row=con.execute("SELECT status,created_at,updated_at,discussion_ends_at "
+                    "FROM proposals WHERE id=?",(prop_id,)).fetchone()
+    if not row: con.close(); raise ValueError("research not found")
+    post_rows=con.execute(
+        "SELECT participant_id,category,body,evidence_url,important,created_at "
+        "FROM discussion_posts WHERE proposal_id=?",(prop_id,)).fetchall()
+    con.close()
+    item={"status":row[0],"created_at":row[1],
+          "last_activity":max([r[5] for r in post_rows],default=row[2] or row[1]),
+          "discussion_ends_at":row[3] or "",
+          "posts":[{"participant_id":r[0],"category":r[1],"body":r[2],
+                    "evidence_url":r[3],"important":bool(r[4]),
+                    "created_at":r[5]} for r in post_rows]}
     at_dt=_parse_dt(at) if at else datetime.now(timezone.utc)
     created=_parse_dt(item["created_at"]) or at_dt
     age_days=(at_dt-created).total_seconds()/86400
@@ -1313,8 +1327,20 @@ def evaluate_lifecycle(db, prop_id, at=None):
             "discussion_ends_at":item["discussion_ends_at"]}
 
 def extend_discussion(db, prop_id, days=7):
-    item=get_research(db,prop_id,include_private=True)
-    if not item: raise ValueError("research not found")
+    init(db); con=mh.connect(db)
+    row=con.execute("SELECT status,created_at,updated_at,discussion_ends_at "
+                    "FROM proposals WHERE id=?",(prop_id,)).fetchone()
+    if not row: con.close(); raise ValueError("research not found")
+    post_rows=con.execute(
+        "SELECT participant_id,category,body,evidence_url,important,created_at "
+        "FROM discussion_posts WHERE proposal_id=?",(prop_id,)).fetchall()
+    con.close()
+    item={"status":row[0],"created_at":row[1],
+          "last_activity":max([r[5] for r in post_rows],default=row[2] or row[1]),
+          "discussion_ends_at":row[3] or "",
+          "posts":[{"participant_id":r[0],"category":r[1],"body":r[2],
+                    "evidence_url":r[3],"important":bool(r[4]),
+                    "created_at":r[5]} for r in post_rows]}
     base=_parse_dt(item["discussion_ends_at"]) or datetime.now(timezone.utc)
     new_end=(max(base,datetime.now(timezone.utc))+timedelta(days=days)).isoformat()
     init(db); con=mh.connect(db)
