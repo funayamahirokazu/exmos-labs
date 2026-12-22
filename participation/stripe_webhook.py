@@ -38,8 +38,10 @@ def handle_event(db, event):
                 (session["id"], pid, credits, session["amount_total"], "stripe", "paid", P.now()))
     from datetime import datetime, timezone, timedelta
     expires = (datetime.now(timezone.utc) + timedelta(days=180)).isoformat()
+    ledger_id=P.uid()
     con.execute("INSERT INTO credit_ledger VALUES (?,?,?,?,?,?)",
-                (P.uid(), pid, credits, f"stripe:{session['id']}", expires, P.now()))
+                (ledger_id, pid, credits, f"stripe:{session['id']}", expires, P.now()))
+    P._insert_lot(con,pid,"purchase",credits,expires,"purchase",session["id"],ledger_id)
     con.commit(); con.close()
     return {"handled": True, "participant_id": pid, "credits": credits,
             "balance": P.balance(db, pid)}

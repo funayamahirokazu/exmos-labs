@@ -108,7 +108,24 @@ def top_page(db,lang,session,filter_name="discussing",query=""):
 <nav class=filters aria-label="filters">{filters}</nav>{research_cards(items,lang)}"""
     return layout(lang,t(lang,"研究トップ","Research"),body,session)
 
-def post_html(post,lang,session,csrf):
+EVAL_LABEL={"new_research":("新規研究に値する投稿","New-research-worthy"),
+ "refutation":("有効な反証","Valid refutation"),"evidence":("信頼できる証拠","Reliable evidence")}
+VERDICT_LABEL={"accepted":("採択","Adopted"),"hold":("保留","On hold"),
+ "rejected":("不採用","Not adopted")}
+def eval_html(evals,lang):
+    if not evals: return ""
+    rows=[]
+    for e in evals:
+        label=EVAL_LABEL.get(e["category"],(e["category"],e["category"]))[1 if lang=="en" else 0]
+        verdict=VERDICT_LABEL.get(e["verdict"],(e["verdict"],e["verdict"]))[1 if lang=="en" else 0]
+        extra=""
+        if e["credit_granted"]: extra=" · +1 credit"
+        if e["points"]: extra+=f" · +{e['points']} pt"
+        rows.append(f"<li>{E(label)}: <strong>{E(verdict)}</strong>{extra} — {E(e['rationale'])}</li>")
+    return (f"<div class=small><strong>{t(lang,'貢献評価（AI3者合議）','Contribution evaluation (AI panel)')}"
+            f"</strong><ul>{''.join(rows)}</ul></div>")
+
+def post_html(post,lang,session,csrf,evals=None):
     icon,color=CAT_STYLE.get(post["category"],("•","#64748b"))
     label=CAT_EN.get(post["category"],post["category"]) if lang=="en" else post["category_label"]
     evidence=""
@@ -132,10 +149,14 @@ style="border-left-color:{color}" id="post-{post['id']}">
 <p class=meta>{('↩ '+t(lang,'返信先','Reply to')+f' <a href="#post-{E(post["parent_id"])}">{E(post["parent_id"])}</a>') if post['parent_id'] else ''}
 {('❝ '+t(lang,'引用','Quote')+f' <a href="#post-{E(post["quote_post_id"])}">{E(post["quote_post_id"])}</a>') if post['quote_post_id'] else ''}
 · <a href="?lang={lang}&parent={post['id']}&quote={post['id']}#post-form">{t(lang,'引用して返信','Quote & reply')}</a></p>
-{('<details><summary>'+t(lang,'編集履歴','Edit history')+'</summary><ul>'+edits+'</ul></details>') if edits else ''}{edit_form}</article>"""
+{('<details><summary>'+t(lang,'編集履歴','Edit history')+'</summary><ul>'+edits+'</ul></details>') if edits else ''}{eval_html(evals or [],lang)}{edit_form}</article>"""
 
 def thread_page(db,lang,session,csrf,item,q):
-    posts="".join(post_html(p,lang,session,csrf) for p in item["posts"]) or \
+    evals_by_post={}
+    for e in item.get("contribution_evaluations",[]):
+        evals_by_post.setdefault(e["post_id"],[]).append(e)
+    posts="".join(post_html(p,lang,session,csrf,evals_by_post.get(p["id"],[]))
+                  for p in item["posts"]) or \
         f"<div class=card>{t(lang,'まだ投稿はありません。','No posts yet.')}</div>"
     reviews="".join(f"""<article class="card post ai"><p><span class=badge>AI</span>
 <strong>{E(r['reviewer'])}</strong> · {E(r['verdict'])} · <span class=meta>{E(r['created_at'][:16])}</span></p>
@@ -174,6 +195,8 @@ def thread_page(db,lang,session,csrf,item,q):
 · {t(lang,'議論期間','Discussion until')}: {E((item['discussion_ends_at'] or '')[:16].replace('T',' '))}
 · {t(lang,'参加人数','Participants')}: {item['participant_count']} · {t(lang,'投稿数','Posts')}: {item['post_count']}</p>
 {('<p><strong>'+t(lang,'審査理由','Review reason')+':</strong> '+E(item['review_reason'])+'</p>') if item.get('review_reason') else ''}
+{('<p class=meta>'+t(lang,'由来の研究','Origin research')+f': <a href="/research/{E(item["origin_proposal_id"])}?lang={lang}">{E(item["origin_proposal_id"])}</a>'
+  + (f' · {t(lang,"由来の投稿","Origin post")}: {E(item["origin_post_id"])}' if item.get('origin_post_id') else '')+'</p>') if item.get('origin_proposal_id') else ''}
 </article><h2>{t(lang,'議論・反証・証拠','Discussion, refutation, evidence')}</h2>{posts}
 <h2>{t(lang,'AI3者合議の審査','AI panel review')}</h2>{reviews or '<div class=card>'+t(lang,'審査はまだ行われていません。','Not reviewed yet.')+'</div>'}
 {form}<section class=card><h2>{t(lang,'関連する研究','Related research')}</h2>{research_cards(related,lang)}
@@ -222,6 +245,14 @@ def make_handler(db):
                                             q.get("q",[""])[0]),"text/html")
                 elif u.path=="/research/new":
                     if not session: return self._redirect(f"/login?lang={lang}")
+                    adopted=P.adopted_new_research_posts(db,session["id"])
+                    origin_options="".join(
+                        f'<option value="{E(e["proposal_id"])}|{E(e["post_id"])}"'
+                        f'{" selected" if q.get("origin_post",[""])[0]==e["post_id"] else ""}>'
+                        f'{E(e["proposal_id"])} / {E(e["post_id"])}</option>' for e in adopted)
+                    origin_field=(f"<label>{t(lang,'由来の採択投稿（任意）','Origin adopted post (optional)')}"
+                        f"<select name=origin><option value=''>{t(lang,'関連付けなし','No link')}</option>"
+                        f"{origin_options}</select></label>") if adopted else ""
                     body=f"""<section class=card><h1>{t(lang,'新しい研究項目を立てる','Start a research item')}</h1>
 <p class=warn card>{t(lang,'新しい研究項目の作成には1クレジットを使用します。現在の残高','Creating a research item uses 1 credit. Current balance')}: {session['balance']}</p>
 <form method=post action="/research/new"><input type=hidden name=csrf value="{E(csrf)}">
@@ -232,6 +263,7 @@ def make_handler(db):
 <label>{t(lang,'根拠となる体験・知識・資料','Grounds / experience / sources')}<textarea name=grounds></textarea></label>
 <label>{t(lang,'何を明らかにしたいか','What do you want to clarify?')}<textarea name=goal></textarea></label>
 <label>{t(lang,'参加者に検証・反証してほしいこと','What should participants verify or refute?')}<textarea name=verification_request></textarea></label>
+{origin_field}
 <label><input type=checkbox name=confirm value=1 required style="width:auto"> {t(lang,'1クレジットを使用して公開研究項目を作成することに同意します','I agree to use 1 credit to create a public research item')}</label><br>
 <button class=btn>{t(lang,'確認して作成する','Confirm and create')}</button></form></section>"""
                     self._send(200,layout(lang,"New research",body,session),"text/html")
@@ -253,6 +285,8 @@ def make_handler(db):
 <p><strong>{t(lang,'重要な反証・証拠','Key refutations / evidence')}:</strong> {E(' / '.join(p['body'][:120] for p in x['important_posts'][:3]))}</p>
 <p><strong>{t(lang,'審査結果・理由','Review result / reason')}:</strong> {E(status_label(x['status'],lang))} {E(item.get('review_reason','') if item else '')}</p>
 <ul>{''.join('<li>AI '+E(r['reviewer'])+': '+E(r['verdict'])+' — '+E(r['rationale'][:300])+'</li>' for r in x['reviews'])}</ul>
+<p><strong>{t(lang,'投稿単位の貢献評価','Per-post contribution evaluations')}:</strong></p>
+{eval_html(x.get('contribution_evaluations',[]),lang) or '<p class=meta>-</p>'}
 <p class=meta>{t(lang,'関連研究','Related')}: {E(', '.join(r['title'] for r in P.related_research(db,x['id'],3)))}</p></article>""")
                     self._send(200,layout(lang,t(lang,"研究台帳","Research ledger"),
                         f"<h1>{t(lang,'研究台帳','Research ledger')}</h1><p>{t(lang,'採用されなかった研究も削除せず、将来の研究につながるよう保存・検索できます。','Research that was not accepted is kept and searchable for future work.')}</p>"
@@ -260,11 +294,13 @@ def make_handler(db):
                 elif u.path=="/ranking":
                     if not self._wants_html() and q.get("format",[""])[0]!="html":
                         return self._send(200,P.ranking(db))
-                    rows="".join(f"<tr><td>{i+1}</td><td>{E(r['name'])}</td><td>{r['points']}</td><td>{r['accepted']}</td></tr>"
+                    rows="".join(f"<tr><td>{i+1}</td><td>{E(r['name'])}</td><td>{r['points']}</td>"
+                                 f"<td>{r.get('new_points',0)}</td><td>{r.get('legacy_points',0)}</td>"
+                                 f"<td>{r['accepted']}</td></tr>"
                                  for i,r in enumerate(P.ranking(db)))
                     self._send(200,layout(lang,"Ranking",
                       f"<h1>{t(lang,'貢献ランキング','Contribution ranking')}</h1><p>{t(lang,'購入額・保有クレジットではなく、採用された貢献に基づきます。','Based on accepted contributions, not purchase amount or credit balance.')}</p>"
-                      f"<div class=card><table><tr><th>#</th><th>{t(lang,'参加者','Participant')}</th><th>{t(lang,'ポイント','Points')}</th><th>{t(lang,'採用','Accepted')}</th></tr>{rows}</table></div>",session),"text/html")
+                      f"<div class=card><table><tr><th>#</th><th>{t(lang,'参加者','Participant')}</th><th>{t(lang,'ポイント合計','Total points')}</th><th>{t(lang,'新制度','New system')}</th><th>{t(lang,'旧制度','Legacy')}</th><th>{t(lang,'採用','Accepted')}</th></tr>{rows}</table></div>",session),"text/html")
                 elif u.path=="/credits":
                     form=""
                     if session:
@@ -279,6 +315,8 @@ def make_handler(db):
 <li>{t(lang,'有効期限：購入から6か月','Valid for 6 months from purchase')}</li>
 <li>{t(lang,'残高1以上で議論に参加でき、投稿では消費しません','Balance of 1+ enables discussion; posting costs nothing')}</li>
 <li>{t(lang,'新しい研究項目の作成で1クレジット消費します','Starting a research item costs 1 credit')}</li>
+<li>{t(lang,'議論で新規研究に値する投稿が採択されると1クレジットが付与され、次の研究の立ち上げに使えます（自動作成はされません）','A post adopted as new-research-worthy grants 1 credit for starting your next research item (no automatic creation)')}</li>
+<li>{t(lang,'有効な反証・信頼できる証拠は各1〜3ポイント（クレジットとは別管理）','Valid refutations and reliable evidence earn 1-3 points each, managed separately from credits')}</li>
 <li>{t(lang,'購入額・保有数で発言力・審査・採用確率は変わりません','Purchase amount and balance never affect voice, review, or acceptance')}</li></ul>
 <p class="card warn">{t(lang,'現在はテスト環境です。実際の課金は行われません。本番決済は法務・セキュリティ確認と承認の後に開始します。','Test environment: no real charge. Production payment starts only after legal/security review and approval.')}</p>{form}</section>"""
                     self._send(200,layout(lang,"Credits",body,session),"text/html")
@@ -299,14 +337,34 @@ def make_handler(db):
                                   for n in m["notifications"])
                     contrib="".join(f"<li>[{E(c['category_label'])}] <a href=\"/research/{c['proposal_id']}?lang={lang}\">{E(c['research_title'])}</a>: {E(c['body'][:160])}</li>"
                                     for c in m["contributions"])
+                    lots="".join(
+                        f"<li>{E(t(lang,'購入','Purchase') if lot['kind']=='purchase' else t(lang,'貢献付与','Contribution grant') if lot['kind']=='contribution' else lot['kind'])}"
+                        f": {lot['remaining']}/{lot['amount']} · {t(lang,'期限','Expires')} {E(lot['expires_at'][:10])}"
+                        f" · {t(lang,'由来','Source')} {E(lot['source_id'])}</li>"
+                        for lot in m.get("credit_lots",[]))
+                    evals="".join(
+                        f"<li>{E(EVAL_LABEL.get(e['category'],(e['category'],e['category']))[1 if lang=='en' else 0])}: "
+                        f"{E(VERDICT_LABEL.get(e['verdict'],(e['verdict'],e['verdict']))[1 if lang=='en' else 0])}"
+                        f"{' +1 credit' if e['credit_granted'] else ''}"
+                        f"{' +'+str(e['points'])+' pt' if e['points'] else ''} — {E(e['rationale'])}"
+                        + (f' <a href="/research/new?lang={lang}&origin_post={E(e["post_id"])}">'
+                           f'{t(lang,"この投稿から研究を立ち上げる","Start research from this post")}</a>'
+                           if e['category']=='new_research' and e['verdict']=='accepted' else '')
+                        + "</li>" for e in m.get("contribution_evaluations",[]))
                     body=f"""<h1>{t(lang,'マイページ','My page')}</h1><section class=grid>
 <div class=card><h2>{t(lang,'クレジット残高','Credit balance')}</h2><p style="font-size:36px">{m['balance']}</p>
 <a class=btn href="/credits?lang={lang}">{t(lang,'クレジット案内','Credits')}</a></div>
 <div class=card><h2>{t(lang,'貢献ポイント','Contribution points')}</h2><p style="font-size:36px">{m['points_total']}</p>
-<p>{t(lang,'ランキング','Rank')}: {m['my_rank'] or '-'}<br>{t(lang,'購入額・保有数とは別に、採用された貢献で評価します。','Evaluated by accepted contributions, separately from purchases and balance.')}</p></div></section>
+<p>{t(lang,'内訳','Breakdown')}: {t(lang,'新制度','New')} {m.get('new_points',0)} / {t(lang,'旧制度','Legacy')} {m.get('legacy_points',0)}<br>
+{t(lang,'ランキング','Rank')}: {m['my_rank'] or '-'}<br>{t(lang,'購入額・保有数とは別に、採用された貢献で評価します。','Evaluated by accepted contributions, separately from purchases and balance.')}</p></div></section>
 <section class=card><h2>{t(lang,'通知','Notifications')}</h2><ul>{notif or '<li>-</li>'}</ul>
 <form method=post action="/notifications/read"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=lang value={lang}>
 <button class=btn>{t(lang,'既読にする','Mark read')}</button></form></section>
+<section class=card><h2>{t(lang,'クレジット内訳（購入分・付与分）','Credit lots (purchased / granted)')}</h2>
+<p>{t(lang,'購入分','Purchased')}: {m.get('balance_by_kind',{}).get('purchase',0)} ·
+{t(lang,'貢献付与分','Granted')}: {m.get('balance_by_kind',{}).get('contribution',0)}</p><ul>{lots or '<li>-</li>'}</ul>
+<p class=meta>{t(lang,'付与クレジットは譲渡・換金不可、有効期限は付与から6か月です。','Granted credits are non-transferable, not redeemable for cash, and valid for 6 months.')}</p></section>
+<section class=card><h2>{t(lang,'貢献評価履歴','Contribution evaluations')}</h2><ul>{evals or '<li>-</li>'}</ul></section>
 <section class=card><h2>{t(lang,'自分が立てた研究項目','My research')}</h2>{research_cards(m['my_research'],lang)}</section>
 <section class=card><h2>{t(lang,'議論参加・貢献履歴','Discussion / contribution history')}</h2><ul>{contrib or '<li>-</li>'}</ul></section>
 <section class=card><h2>{t(lang,'購入履歴','Purchases')}</h2><pre>{E(json.dumps(m['payments'],ensure_ascii=False,indent=2))}</pre>
@@ -424,7 +482,13 @@ def make_handler(db):
                         problem=form.get("problem",[""])[0],hypothesis=form.get("hypothesis",[""])[0],
                         grounds=form.get("grounds",[""])[0],goal=form.get("goal",[""])[0],
                         verification_request=form.get("verification_request",[""])[0],
-                        idempotency_key=form.get("idempotency_key",[""])[0])
+                        idempotency_key=form.get("idempotency_key",[""])[0],
+                        origin_proposal_id=(form.get("origin",[""])[0].split("|")[0]
+                                            if "|" in form.get("origin",[""])[0] else
+                                            form.get("origin_proposal_id",[""])[0]),
+                        origin_post_id=(form.get("origin",[""])[0].split("|",1)[1]
+                                        if "|" in form.get("origin",[""])[0] else
+                                        form.get("origin_post_id",[""])[0]))
                     if is_json: return self._send(200,{"proposal_id":prop,"balance":P.balance(db,session["id"])})
                     return self._redirect(f"/research/{prop}?lang={lang}")
                 m=re.fullmatch(r"/research/([^/]+)/posts",u.path)

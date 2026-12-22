@@ -15,7 +15,9 @@ class TestParticipation(unittest.TestCase):
         self.assertEqual(P.balance(self.db, self.pid), 11)
         result = P.run_review(self.db, prop, gemini_transport=lambda p: "判定: 可決。根拠あり。")
         self.assertEqual(result["status"], "accepted")
-        self.assertEqual(P.ranking(self.db)[0]["points"], P.POINTS_ACCEPTED)
+        # Legacy 10-point award retired; no discussion posts => no new points.
+        self.assertEqual(P.ranking(self.db)[0]["points"], 0)
+        self.assertEqual(P.ranking(self.db)[0]["legacy_points"], 0)
         self.assertEqual(len(P.public_ledger(self.db)), 1)
     def test_insufficient_credits(self):
         with self.assertRaises(ValueError):

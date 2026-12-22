@@ -56,6 +56,20 @@ def init(db=mh.DB_DEFAULT):
     CREATE TABLE IF NOT EXISTS post_edits(
       id TEXT PRIMARY KEY, post_id TEXT, editor_id TEXT, old_body TEXT,
       new_body TEXT, created_at TEXT);
+    CREATE TABLE IF NOT EXISTS credit_lots(
+      id TEXT PRIMARY KEY, participant_id TEXT, kind TEXT, amount INTEGER,
+      expires_at TEXT, source_type TEXT, source_id TEXT, ledger_id TEXT UNIQUE,
+      revoked_amount INTEGER DEFAULT 0, revoke_reason TEXT DEFAULT '',
+      created_at TEXT);
+    CREATE TABLE IF NOT EXISTS credit_allocations(
+      id TEXT PRIMARY KEY, lot_id TEXT, participant_id TEXT, proposal_id TEXT,
+      amount INTEGER, kind TEXT, ledger_id TEXT, created_at TEXT);
+    CREATE TABLE IF NOT EXISTS contribution_evaluations(
+      id TEXT PRIMARY KEY, proposal_id TEXT, post_id TEXT, participant_id TEXT,
+      category TEXT, verdict TEXT, points INTEGER DEFAULT 0,
+      credit_granted INTEGER DEFAULT 0, rationale TEXT, reviewers TEXT,
+      review_batch_id TEXT, created_at TEXT,
+      UNIQUE(post_id,category,review_batch_id));
     """)
     # Additive migrations only; existing rows/data are preserved.
     cols={r[1] for r in con.execute("PRAGMA table_info(proposals)")}
@@ -66,13 +80,135 @@ def init(db=mh.DB_DEFAULT):
                      ("updated_at","TEXT DEFAULT ''"),
                      ("idempotency_key","TEXT DEFAULT ''"),
                      ("review_reason","TEXT DEFAULT ''"),
-                     ("review_started_at","TEXT DEFAULT ''")]:
+                     ("review_started_at","TEXT DEFAULT ''"),
+                     ("origin_proposal_id","TEXT DEFAULT ''"),
+                     ("origin_post_id","TEXT DEFAULT ''")]:
         if col not in cols:
             con.execute(f"ALTER TABLE proposals ADD COLUMN {col} {decl}")
     con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_proposals_idempotency "
                 "ON proposals(participant_id,idempotency_key) WHERE idempotency_key<>''")
     con.execute("CREATE INDEX IF NOT EXISTS idx_posts_proposal ON discussion_posts(proposal_id,created_at)")
+    pcols={r[1] for r in con.execute("PRAGMA table_info(points_ledger)")}
+    for col,decl in [("post_id","TEXT DEFAULT ''"),("category","TEXT DEFAULT ''"),
+                     ("evaluation_id","TEXT DEFAULT ''")]:
+        if col not in pcols:
+            con.execute(f"ALTER TABLE points_ledger ADD COLUMN {col} {decl}")
+    con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_credit_lots_grant "
+                "ON credit_lots(source_type,source_id) WHERE source_type='contribution'")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_evals_post ON contribution_evaluations(post_id)")
+    _sync_credit_lots(con)
     con.commit(); con.close()
+
+def _lot_kind(reason):
+    if reason and (reason.startswith("purchase") or reason.startswith("stripe")):
+        return "purchase"
+    if reason and reason.startswith("contribution"):
+        return "contribution"
+    return "legacy"
+
+def _sync_credit_lots(con):
+    """Mirror positive ledger entries into lots and allocate legacy
+    consumption FIFO by expiry. Idempotent; never deletes existing data."""
+    for lid,pid,delta,reason,expires,created in con.execute(
+            "SELECT id,participant_id,delta,reason,expires_at,created_at "
+            "FROM credit_ledger WHERE delta>0"):
+        if con.execute("SELECT 1 FROM credit_lots WHERE ledger_id=?",(lid,)).fetchone():
+            continue
+        kind=_lot_kind(reason)
+        source_id=reason.split(":",1)[1] if reason and ":" in reason else lid
+        con.execute("INSERT OR IGNORE INTO credit_lots VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (uid(),pid,kind,delta,expires or "9999-12-31",kind,source_id,
+                     lid,0,"",created))
+    allocated={r[0] for r in con.execute(
+        "SELECT ledger_id FROM credit_allocations WHERE ledger_id<>''")}
+    for lid,pid,delta,reason,created in con.execute(
+            "SELECT id,participant_id,delta,reason,created_at FROM credit_ledger "
+            "WHERE delta<0 ORDER BY created_at"):
+        if lid in allocated: continue
+        need=-delta
+        prop=reason.split(":",1)[1] if reason and reason.startswith("proposal:") else ""
+        for lot_id,amount,revoked,used in con.execute(
+                """SELECT l.id,l.amount,l.revoked_amount,
+                   COALESCE((SELECT SUM(amount) FROM credit_allocations a
+                             WHERE a.lot_id=l.id),0)
+                   FROM credit_lots l WHERE l.participant_id=?
+                   ORDER BY l.expires_at,l.created_at""",(pid,)).fetchall():
+            remaining=amount-(revoked or 0)-used
+            if remaining<=0 or need<=0: continue
+            take=min(remaining,need); need-=take
+            con.execute("INSERT INTO credit_allocations VALUES (?,?,?,?,?,?,?,?)",
+                        (uid(),lot_id,pid,prop,take,"consume",lid,created))
+        # Unallocatable legacy consumption is left unallocated (audit only).
+
+def _lot_remaining(con, lot_id, amount, revoked):
+    used=con.execute("SELECT COALESCE(SUM(amount),0) FROM credit_allocations "
+                     "WHERE lot_id=?",(lot_id,)).fetchone()[0]
+    return max(0,amount-(revoked or 0)-used)
+
+def _insert_lot(con,pid,kind,amount,expires,source_type,source_id,ledger_id):
+    lot_id=uid()
+    con.execute("INSERT INTO credit_lots VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (lot_id,pid,kind,amount,expires,source_type,source_id,ledger_id,0,"",now()))
+    return lot_id
+
+def credit_lots(db,pid):
+    init(db); con=mh.connect(db); at=now(); out=[]
+    for r in con.execute("""SELECT id,kind,amount,expires_at,source_type,source_id,
+        revoked_amount,revoke_reason,created_at FROM credit_lots
+        WHERE participant_id=? ORDER BY expires_at,created_at""",(pid,)):
+        remaining=_lot_remaining(con,r[0],r[2],r[6])
+        out.append({"id":r[0],"kind":r[1],"amount":r[2],"remaining":remaining,
+                    "expires_at":r[3],"source_type":r[4],"source_id":r[5],
+                    "revoked_amount":r[6] or 0,"revoke_reason":r[7] or "",
+                    "created_at":r[8],"expired":r[3]<=at})
+    con.close(); return out
+
+def grant_contribution_credit(db,pid,post_id,evaluation_id=""):
+    """Grant 1 credit for an adopted new-research post. Idempotent per post;
+    does not create any thread. Non-transferable, 6-month expiry."""
+    init(db); con=mh.connect(db)
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        existing=con.execute("SELECT id FROM credit_lots WHERE source_type='contribution' "
+                             "AND source_id=?",(post_id,)).fetchone()
+        if existing:
+            con.commit(); return {"lot_id":existing[0],"granted":False,
+                                  "balance":_balance_con(con,pid)}
+        expires=(datetime.now(timezone.utc)+timedelta(days=180)).isoformat()
+        ledger_id=uid()
+        con.execute("INSERT INTO credit_ledger VALUES (?,?,?,?,?,?)",
+                    (ledger_id,pid,1,f"contribution:{post_id}",expires,now()))
+        lot_id=_insert_lot(con,pid,"contribution",1,expires,"contribution",
+                           post_id,ledger_id)
+        con.commit()
+        return {"lot_id":lot_id,"granted":True,"expires_at":expires,
+                "balance":balance(db,pid)}
+    except Exception:
+        con.rollback(); raise
+    finally: con.close()
+
+def revoke_credit_lot(db,lot_id,reason):
+    """Revoke unused granted/purchased credit with a recorded reason."""
+    if not (reason or "").strip(): raise ValueError("revoke reason required")
+    init(db); con=mh.connect(db)
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        row=con.execute("SELECT participant_id,amount,revoked_amount FROM credit_lots "
+                        "WHERE id=?",(lot_id,)).fetchone()
+        if not row: raise ValueError("credit lot not found")
+        pid,amount,revoked=row
+        remaining=_lot_remaining(con,lot_id,amount,revoked)
+        if remaining<=0: raise ValueError("no unused credit in this lot")
+        ledger_id=uid()
+        con.execute("INSERT INTO credit_ledger VALUES (?,?,?,?,?,?)",
+                    (ledger_id,pid,-remaining,f"revoke:{lot_id}","",now()))
+        con.execute("INSERT INTO credit_allocations VALUES (?,?,?,?,?,?,?,?)",
+                    (uid(),lot_id,pid,"",remaining,"revoke",ledger_id,now()))
+        con.execute("UPDATE credit_lots SET revoke_reason=? WHERE id=?",(reason,lot_id))
+        con.commit(); return {"lot_id":lot_id,"revoked":remaining,"reason":reason}
+    except Exception:
+        con.rollback(); raise
+    finally: con.close()
 
 def _hash(pw, salt="exmos"):
     return hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 100_000).hex()
@@ -88,19 +224,15 @@ def register(db, name, email, password, lang="ja"):
     con.close(); return pid
 
 def _balance_con(con, pid, at=None):
-    """Expiry-aware balance. Consumption is allocated to earliest-expiring
-    lots first (FIFO by expiry), so expired remainders do not count."""
+    """Expiry-aware balance from credit lots (purchase/contribution/legacy).
+    Consumption is allocated to earliest-expiring lots first."""
     at = at or now()
-    rows = con.execute("SELECT delta,expires_at,created_at FROM credit_ledger "
-                       "WHERE participant_id=? ORDER BY created_at", (pid,)).fetchall()
-    lots = [[r[0], r[1] or "9999-12-31"] for r in rows if r[0] > 0]
-    lots.sort(key=lambda x: x[1])
-    spent = -sum(r[0] for r in rows if r[0] < 0)
-    total = 0
-    for amount, expires in lots:
-        use = min(amount, spent); spent -= use; amount -= use
-        if expires > at:
-            total += amount
+    total=0
+    for lot_id,amount,expires,revoked in con.execute(
+            "SELECT id,amount,expires_at,revoked_amount FROM credit_lots "
+            "WHERE participant_id=?",(pid,)):
+        if expires and expires>at:
+            total+=_lot_remaining(con,lot_id,amount,revoked)
     return total
 
 def balance(db, pid):
@@ -115,15 +247,18 @@ def checkout_test(db, pid, credits):
     con.execute("INSERT INTO payments VALUES (?,?,?,?,?,?,?)",
                 (pay_id, pid, credits, PRICES[credits], "stripe-test-mock", "paid_test", now()))
     expires = (datetime.now(timezone.utc) + timedelta(days=180)).isoformat()
+    ledger_id=uid()
     con.execute("INSERT INTO credit_ledger VALUES (?,?,?,?,?,?)",
-                (uid(), pid, credits, "purchase_test", expires, now()))
+                (ledger_id, pid, credits, "purchase_test", expires, now()))
+    _insert_lot(con,pid,"purchase",credits,expires,"purchase",pay_id,ledger_id)
     con.commit(); con.close()
     return {"payment_id": pay_id, "credits": credits, "amount_jpy": PRICES[credits],
             "status": "paid_test", "balance": balance(db, pid)}
 
 def create_research(db, pid, title, body="", public_consent=True, problem="",
                     hypothesis="", grounds="", goal="", verification_request="",
-                    discussion_ends_at="", idempotency_key=""):
+                    discussion_ends_at="", idempotency_key="",
+                    origin_proposal_id="", origin_post_id=""):
     """Create a public research item for exactly 1 credit, atomically.
     Replaying the same idempotency key returns the original item without
     consuming another credit. Purchase size never affects treatment."""
@@ -141,18 +276,40 @@ def create_research(db, pid, title, body="", public_consent=True, problem="",
             if row:
                 con.commit(); return row[0]
         if _balance_con(con, pid) < 1: raise ValueError("insufficient credits")
+        if origin_post_id:
+            orow=con.execute("SELECT proposal_id FROM discussion_posts WHERE id=?",
+                             (origin_post_id,)).fetchone()
+            if not orow: raise ValueError("origin post not found")
+            if origin_proposal_id and orow[0]!=origin_proposal_id:
+                raise ValueError("origin post does not belong to origin research")
+            origin_proposal_id=orow[0]
+        elif origin_proposal_id and not con.execute(
+                "SELECT 1 FROM proposals WHERE id=?",(origin_proposal_id,)).fetchone():
+            raise ValueError("origin research not found")
         prop_id = uid(); ts=now()
         if not discussion_ends_at:
             discussion_ends_at=(datetime.now(timezone.utc)+timedelta(days=7)).isoformat()
+        ledger_id=uid()
         con.execute("INSERT INTO credit_ledger VALUES (?,?,?,?,?,?)",
-                    (uid(), pid, -1, f"proposal:{prop_id}", "", ts))
+                    (ledger_id, pid, -1, f"proposal:{prop_id}", "", ts))
+        need=1
+        for lot_id,amount,revoked in con.execute(
+                """SELECT id,amount,revoked_amount FROM credit_lots
+                   WHERE participant_id=? AND expires_at>?
+                   ORDER BY expires_at,created_at""",(pid,ts)).fetchall():
+            remaining=_lot_remaining(con,lot_id,amount,revoked)
+            if remaining<=0 or need<=0: continue
+            take=min(remaining,need); need-=take
+            con.execute("INSERT INTO credit_allocations VALUES (?,?,?,?,?,?,?,?)",
+                        (uid(),lot_id,pid,prop_id,take,"consume",ledger_id,ts))
         con.execute("""INSERT INTO proposals(id,participant_id,title,body,public_consent,
           status,reflected,re_review_used,created_at,problem,hypothesis,grounds,goal,
-          verification_request,discussion_ends_at,updated_at,idempotency_key)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+          verification_request,discussion_ends_at,updated_at,idempotency_key,
+          origin_proposal_id,origin_post_id)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
           (prop_id,pid,title,body,int(public_consent),"submitted",0,0,ts,problem,
            hypothesis,grounds,goal,verification_request,discussion_ends_at,ts,
-           idempotency_key or ""))
+           idempotency_key or "",origin_proposal_id or "",origin_post_id or ""))
         con.commit()
     except Exception:
         con.rollback(); raise
@@ -231,16 +388,17 @@ def run_review(db, prop_id, gemini_transport=None):
                      r["verdict"], r["rationale"], r["rebuttal"], now()))
     con.execute("UPDATE proposals SET status=?,review_reason=?,review_started_at=?,updated_at=? WHERE id=?",
                 (status, reason, now(), now(), prop_id))
-    if status == "accepted":
-        con.execute("INSERT INTO points_ledger VALUES (?,?,?,?,?,?)",
-                    (uid(), pid, prop_id, POINTS_ACCEPTED, "accepted", now()))
     con.commit(); con.close()
+    # Legacy 10-point award retired: contribution evaluation below grants
+    # credits/points per post under the new system. Past history is kept.
+    contributions=evaluate_contributions(db, prop_id, gemini_transport=gemini_transport)
     mh.add_memory(db, "decision", f"提案審査 {prop_id}: {status}",
                   f"AI3者合議: 可決{accepts}/3。題名: {title}",
                   "participation", source="participation.run_review", confidence=0.9)
     sync_research_to_memory(db, prop_id, "review")
     return {"proposal_id": prop_id, "status": status, "accepts": accepts,
-            "reason": reason, "reviews": reviewers}
+            "reason": reason, "reviews": reviewers,
+            "contributions": contributions}
 
 def request_re_review(db, prop_id, reason):
     init(db); con = mh.connect(db)
@@ -251,11 +409,22 @@ def request_re_review(db, prop_id, reason):
 
 def ranking(db):
     init(db); con = mh.connect(db)
-    rows = con.execute("""SELECT p.name, COALESCE(SUM(pl.points),0) pts,
-        COUNT(DISTINCT pl.proposal_id) accepted FROM participants p
-        LEFT JOIN points_ledger pl ON pl.participant_id=p.id
-        GROUP BY p.id ORDER BY pts DESC""").fetchall(); con.close()
-    return [{"name": r[0], "points": r[1], "accepted": r[2]} for r in rows]
+    rows = con.execute("""SELECT p.id,p.name FROM participants p""").fetchall()
+    out=[]
+    for pid,name in rows:
+        legacy=con.execute("SELECT COALESCE(SUM(points),0),COUNT(DISTINCT proposal_id) "
+                           "FROM points_ledger WHERE participant_id=? AND reason='accepted'",
+                           (pid,)).fetchone()
+        new=con.execute("SELECT COALESCE(SUM(points),0) FROM points_ledger "
+                        "WHERE participant_id=? AND reason<>'accepted'",(pid,)).fetchone()[0]
+        adopted=con.execute("SELECT COUNT(*) FROM contribution_evaluations "
+                            "WHERE participant_id=? AND verdict='accepted'",(pid,)).fetchone()[0]
+        out.append({"participant_id":pid,"name":name,"points":legacy[0]+new,
+                    "legacy_points":legacy[0],"new_points":new,
+                    "accepted":legacy[1]+adopted,"adopted_contributions":adopted})
+    con.close()
+    out.sort(key=lambda x:(-x["points"],x["name"]))
+    return out
 
 def public_ledger(db):
     init(db); con = mh.connect(db)
@@ -275,7 +444,8 @@ def public_ledger(db):
                     "problem":r[7],"hypothesis":r[8],"grounds":r[9],"goal":r[10],
                     "verification_request":r[11],"reviews":reviews,"posts":posts,
                     "important_posts":[x for x in posts if x["important"] or
-                                       x["category"] in ("refutation","evidence")]})
+                                       x["category"] in ("refutation","evidence")],
+                    "contribution_evaluations":list_contribution_evaluations(db,r[0],con=con)})
     con.close(); return out
 
 # ---- Research platform: sessions, listing, discussion ----
@@ -338,12 +508,12 @@ def _research_dict(con,r):
       "created_at":r[7],"problem":r[8] or "","hypothesis":r[9] or "",
       "grounds":r[10] or "","goal":r[11] or "","verification_request":r[12] or "",
       "discussion_ends_at":r[13] or "","updated_at":r[14] or r[7],
-      "participant":r[15],"review_reason":(r[16] if len(r)>16 else "") or "","post_count":post_count or 0,
+      "participant":r[15],"review_reason":(r[16] if len(r)>16 else "") or "","origin_proposal_id":(r[17] if len(r)>17 else "") or "","origin_post_id":(r[18] if len(r)>18 else "") or "","post_count":post_count or 0,
       "participant_count":participants or 0,"last_activity":last or r[14] or r[7]}
 
 _RESEARCH_SELECT="""SELECT pr.id,pr.participant_id,pr.title,pr.body,pr.public_consent,
  pr.status,pr.reflected,pr.created_at,pr.problem,pr.hypothesis,pr.grounds,pr.goal,
- pr.verification_request,pr.discussion_ends_at,pr.updated_at,p.name,pr.review_reason
+ pr.verification_request,pr.discussion_ends_at,pr.updated_at,p.name,pr.review_reason,pr.origin_proposal_id,pr.origin_post_id
  FROM proposals pr JOIN participants p ON p.id=pr.participant_id"""
 
 def list_research(db, filter_name="discussing"):
@@ -374,7 +544,9 @@ def get_research(db, prop_id, include_private=False):
                       "rationale":x[3],"created_at":x[4],"author_type":"ai"}
                      for x in con.execute("SELECT reviewer,scores,verdict,rationale,created_at "
                                           "FROM reviews WHERE proposal_id=? ORDER BY created_at",(prop_id,))]
-    item["posts"]=list_posts(db,prop_id,con=con); con.close(); return item
+    item["posts"]=list_posts(db,prop_id,con=con)
+    item["contribution_evaluations"]=list_contribution_evaluations(db,prop_id,con=con)
+    con.close(); return item
 
 def list_posts(db, prop_id, con=None):
     own=con is None
@@ -465,6 +637,184 @@ def edit_post(db, pid, post_id, new_body):
         con.rollback(); raise
     finally: con.close()
 
+
+
+# ---- Contribution evaluation: new-research credit + refutation/evidence points ----
+CONTRIBUTION_CATEGORIES = {
+    "new_research": "新規研究に値する投稿",
+    "refutation": "有効な反証",
+    "evidence": "信頼できる根拠・証拠",
+}
+
+def _contribution_scores(post):
+    """Deterministic rubric. Returns {category: (candidate, points, reason)}."""
+    body=post["body"] or ""; cat=post["category"]
+    has_evidence=bool(post.get("evidence_url") or post.get("attachment_path"))
+    out={}
+    keywords=any(w in body for w in ["新しい仮説","新たな仮説","発見","問題提起",
+                                     "新しい問い","新規研究","独立した問い"])
+    cand = cat in ("hypothesis","question","improvement") and len(body)>=60 and \
+        (keywords or cat=="hypothesis")
+    out["new_research"]=(cand,0,
+        "独立した問い・仮説として検証可能な具体性がある" if cand else
+        "新規研究としての独立性・具体性が不足")
+    if cat=="refutation":
+        pts=1+(1 if has_evidence or len(body)>=150 else 0)+\
+            (1 if post.get("important") or len(body)>=300 or
+             any(w in body for w in ["決定的","棄却","反例"]) else 0)
+        out["refutation"]=(len(body)>=30,min(3,pts),
+            "対象仮説への具体的反証として評価")
+    else:
+        out["refutation"]=(False,0,"反証カテゴリの投稿ではない")
+    if cat=="evidence" or has_evidence:
+        pts=1+(1 if has_evidence else 0)+\
+            (1 if post.get("important") or len(body)>=300 or "再現" in body else 0)
+        out["evidence"]=((has_evidence or len(body)>=80),min(3,pts),
+            "出典・証拠の提示として評価")
+    else:
+        out["evidence"]=(False,0,"証拠の提示がない")
+    return out
+
+def _gemini_contribution(post, transport):
+    prompt=("次の研究議論投稿を、新規研究に値するか／有効な反証か／"
+            "信頼できる証拠かの3区分で判定し、各行に"
+            "「新規研究: 可決」等の形式で述べてください。購入履歴は考慮しません。\n"
+            f"分類: {post['category_label']}\n本文: {post['body']}\n"
+            f"証拠URL: {post.get('evidence_url','')}")
+    if transport:
+        text=transport(prompt)
+    else:
+        sys.path.insert(0, os.path.expanduser("~/workspace/custom-connectors/custom.gemini/bin"))
+        from gemini_generate import generate
+        text=generate(prompt)["text"]
+    verdicts={}
+    for key,label in [("new_research","新規研究"),("refutation","反証"),
+                      ("evidence","証拠")]:
+        line=next((ln for ln in text.splitlines() if label in ln), "")
+        if "可決" in line: verdicts[key]="accept"
+        elif "否決" in line: verdicts[key]="reject"
+        elif "可決" in text and "否決" not in text: verdicts[key]="accept"
+        elif "否決" in text and "可決" not in text: verdicts[key]="reject"
+        else: verdicts[key]="abstain"
+    return verdicts, text[:1000]
+
+def evaluate_contributions(db, prop_id, gemini_transport=None, review_batch_id=None):
+    """AI-3 panel evaluates each human post in 3 independent categories.
+    Adopted new-research posts grant 1 credit (idempotent per post, no
+    automatic thread creation). Refutation/evidence grant 1-3 points each,
+    max 6 per post. Reviewers never see purchase history."""
+    init(db); batch=review_batch_id or uid()
+    item=get_research(db,prop_id,include_private=True)
+    if not item: raise ValueError("research not found")
+    posts=[p for p in item["posts"] if p["author_type"]=="human" and p["participant_id"]]
+    bodies={}
+    for p in posts: bodies.setdefault(p["body"].strip(),[]).append(p["id"])
+    results=[]
+    for post in posts:
+        scores=_contribution_scores(post)
+        duplicate=len(bodies.get(post["body"].strip(),[]))>1
+        gemini={"new_research":"abstain","refutation":"abstain","evidence":"abstain"}
+        gemini_text=""
+        if any(v[0] for v in scores.values()) and not duplicate:
+            try:
+                gemini,gemini_text=_gemini_contribution(post,gemini_transport)
+            except Exception as e:
+                gemini_text=f"外部AI審査を実行できなかった: {e}"
+        total_points=0
+        for category,(candidate,points,reason) in scores.items():
+            rule="accept" if candidate and not duplicate else "reject"
+            precedent="reject" if duplicate else ("accept" if candidate else "reject")
+            votes={"rule_checker":rule,"precedent_checker":precedent,
+                   "gemini":gemini[category]}
+            accepts=sum(1 for v in votes.values() if v=="accept")
+            abstains=sum(1 for v in votes.values() if v=="abstain")
+            if accepts>=2: verdict="accepted"
+            elif accepts==1 and abstains: verdict="hold"
+            else: verdict="rejected"
+            awarded=0; granted=0
+            con=mh.connect(db)
+            try:
+                con.execute("BEGIN IMMEDIATE")
+                existing=con.execute("SELECT id FROM contribution_evaluations "
+                    "WHERE post_id=? AND category=? AND review_batch_id=?",
+                    (post["id"],category,batch)).fetchone()
+                if existing:
+                    con.commit(); continue
+                eval_id=uid()
+                already=con.execute("SELECT 1 FROM contribution_evaluations "
+                    "WHERE post_id=? AND category=? AND verdict='accepted' "
+                    "AND (points>0 OR credit_granted=1)",
+                    (post["id"],category)).fetchone()
+                if verdict=="accepted" and category in ("refutation","evidence") \
+                        and not already:
+                    awarded=max(0,min(points,6-total_points))
+                    total_points+=awarded
+                    if awarded:
+                        con.execute("""INSERT INTO points_ledger
+                          (id,participant_id,proposal_id,points,reason,created_at,
+                           post_id,category,evaluation_id)
+                          VALUES (?,?,?,?,?,?,?,?,?)""",
+                          (uid(),post["participant_id"],prop_id,awarded,
+                           f"contribution:{category}",now(),post["id"],category,eval_id))
+                rationale=reason+("（重複投稿のため評価対象外）" if duplicate else "")
+                con.execute("INSERT INTO contribution_evaluations VALUES "
+                            "(?,?,?,?,?,?,?,?,?,?,?,?)",
+                            (eval_id,prop_id,post["id"],post["participant_id"],
+                             category,verdict,awarded,0,rationale,
+                             json.dumps({"votes":votes,"gemini":gemini_text},
+                                        ensure_ascii=False),batch,now()))
+                con.commit()
+            except Exception:
+                con.rollback(); raise
+            finally: con.close()
+            if verdict=="accepted" and category=="new_research":
+                grant=grant_contribution_credit(db,post["participant_id"],post["id"],eval_id)
+                granted=1 if grant["granted"] else 0
+                if granted:
+                    con=mh.connect(db)
+                    con.execute("UPDATE contribution_evaluations SET credit_granted=1 "
+                                "WHERE id=?",(eval_id,)); con.commit(); con.close()
+                    notify(db,post["participant_id"],prop_id,"contribution_credit",
+                           "新規研究に値する投稿として採択され、1クレジットが"
+                           "付与されました。新しい研究スレッドの立ち上げに使えます。")
+            if awarded:
+                notify(db,post["participant_id"],prop_id,"contribution_points",
+                       f"{CONTRIBUTION_CATEGORIES[category]}として採択され、"
+                       f"{awarded}ポイントが付与されました。")
+            results.append({"evaluation_id":eval_id,"post_id":post["id"],
+                            "participant_id":post["participant_id"],
+                            "category":category,"verdict":verdict,
+                            "points":awarded,"credit_granted":bool(granted),
+                            "rationale":rationale,"votes":votes})
+    return results
+
+def list_contribution_evaluations(db, prop_id=None, participant_id=None, con=None):
+    own=con is None
+    if own: init(db); con=mh.connect(db)
+    where=[]; args=[]
+    if prop_id: where.append("proposal_id=?"); args.append(prop_id)
+    if participant_id: where.append("participant_id=?"); args.append(participant_id)
+    sql=("SELECT id,proposal_id,post_id,participant_id,category,verdict,points,"
+         "credit_granted,rationale,reviewers,review_batch_id,created_at "
+         "FROM contribution_evaluations")
+    if where: sql+=" WHERE "+" AND ".join(where)
+    sql+=" ORDER BY created_at"
+    out=[]
+    for r in con.execute(sql,args):
+        try: reviewers=json.loads(r[9] or "{}")
+        except Exception: reviewers={}
+        out.append({"id":r[0],"proposal_id":r[1],"post_id":r[2],
+                    "participant_id":r[3],"category":r[4],
+                    "category_label":CONTRIBUTION_CATEGORIES.get(r[4],r[4]),
+                    "verdict":r[5],"points":r[6],"credit_granted":bool(r[7]),
+                    "rationale":r[8],"reviewers":reviewers,
+                    "review_batch_id":r[10],"created_at":r[11]})
+    if own: con.close()
+    return out
+
+def adopted_new_research_posts(db, pid):
+    return [e for e in list_contribution_evaluations(db,participant_id=pid)
+            if e["category"]=="new_research" and e["verdict"]=="accepted"]
 
 # ---- Lifecycle, notifications, mypage, search, Memory Hub linkage ----
 def _parse_dt(value):
@@ -659,7 +1009,18 @@ def mypage(db, pid):
     contributions.sort(key=lambda x:x["created_at"],reverse=True)
     rank=ranking(db)
     my_rank=next((i+1 for i,r in enumerate(rank) if r["name"]==me["name"]),None)
-    return {"participant":me,"balance":me["balance"],"payments":payments,
+    lots=credit_lots(db,pid)
+    by_kind={}
+    for lot in lots:
+        if not lot["expired"]:
+            by_kind[lot["kind"]]=by_kind.get(lot["kind"],0)+lot["remaining"]
+    evals=list_contribution_evaluations(db,participant_id=pid)
+    return {"participant":me,"balance":me["balance"],"credit_lots":lots,
+            "balance_by_kind":by_kind,"contribution_evaluations":evals,
+            "adopted_new_research":adopted_new_research_posts(db,pid),
+            "legacy_points":sum(x["points"] for x in points if x["reason"]=="accepted"),
+            "new_points":sum(x["points"] for x in points if x["reason"]!="accepted"),
+            "payments":payments,
             "credit_ledger":ledger,"my_research":mine,"contributions":contributions,
             "points":points,"points_total":sum(x["points"] for x in points),
             "ranking":rank,"my_rank":my_rank,
