@@ -176,12 +176,14 @@ class TestHttpSecurity(unittest.TestCase):
                       list(OAUTH_ENV) + ["EXMOS_ADMIN_TOKEN"]}
         for k in list(OAUTH_ENV) + ["EXMOS_ADMIN_TOKEN"]:
             os.environ.pop(k, None)
+        os.environ["EXMOS_PURCHASE_ENABLED"] = "1"  # developer flag
         self.server = ThreadingHTTPServer(("127.0.0.1", 0),
                                           A.make_handler(self.db))
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever,
                          daemon=True).start()
     def tearDown(self):
+        os.environ.pop("EXMOS_PURCHASE_ENABLED", None)
         self.server.shutdown()
         for k, v in self.saved.items():
             if v is None:

@@ -7,6 +7,9 @@ import app as A
 
 class LegalBase(unittest.TestCase):
     def setUp(self):
+        # Existing purchase-flow tests run with the developer flag on;
+        # the default (unavailable) state is covered separately.
+        os.environ["EXMOS_PURCHASE_ENABLED"] = "1"
         self.tmp = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.tmp.name, "test.db")
         P.init(self.db)
@@ -14,6 +17,7 @@ class LegalBase(unittest.TestCase):
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
     def tearDown(self):
+        os.environ.pop("EXMOS_PURCHASE_ENABLED", None)
         self.server.shutdown(); self.tmp.cleanup()
     def req(self, method, path, body=None, headers=None):
         con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)

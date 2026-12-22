@@ -79,10 +79,12 @@ class TestHttpE2E(unittest.TestCase):
     def setUp(self):
         self.dir=tempfile.mkdtemp(); self.db=os.path.join(self.dir,"t.db"); P.init(self.db)
         os.environ["EXMOS_UPLOAD_DIR"]=os.path.join(self.dir,"uploads")
+        os.environ["EXMOS_PURCHASE_ENABLED"]="1"  # developer flag for flow test
         self.server=ThreadingHTTPServer(("127.0.0.1",0),A.make_handler(self.db))
         self.port=self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever,daemon=True).start()
-    def tearDown(self): self.server.shutdown()
+    def tearDown(self):
+        os.environ.pop("EXMOS_PURCHASE_ENABLED",None); self.server.shutdown()
     def req(self,method,path,body=None,headers=None):
         con=http.client.HTTPConnection("127.0.0.1",self.port,timeout=5)
         con.request(method,path,body=body,headers=headers or {})

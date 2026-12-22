@@ -56,6 +56,22 @@ def lang_of(q, path=""):
 def t(lang, ja, en): return en if lang=="en" else ja
 def status_label(s,lang): return STATUS.get(s,(s,s))[1 if lang=="en" else 0]
 
+def purchase_enabled():
+    """Credit purchase/checkout is unavailable during the free limited test
+    operation. It stays off unless EXMOS_PURCHASE_ENABLED=1 is set in the
+    environment (developer/admin verification only; production payment
+    still requires legal/security review and human approval)."""
+    return os.environ.get("EXMOS_PURCHASE_ENABLED") == "1"
+
+def purchase_unavailable_notice(lang):
+    """Prominent notice shown while purchase/payment is unavailable."""
+    if purchase_enabled(): return ""
+    return (f'<p class="card warn" role="alert"><strong>'
+            f'{t(lang,"【現在、クレジットの購入・決済はご利用いただけません】","【Credit purchase and payment are not available yet】")}'
+            f'</strong><br>'
+            f'{t(lang,"現在は無料の限定テスト運用中のため、クレジットの購入・決済はまだご利用いただけません。料金の表示は将来の制度案内であり、現在お支払いいただくことはありません。テスト参加者には管理者からテスト用クレジットを無償で付与します。","We are currently running a free limited test operation, so credit purchase and payment are not available yet. The prices shown describe the planned system; no payment is requested now. Test participants receive test credits granted free of charge by the administrator.")}'
+            f'</p>')
+
 def layout(lang,title,body,session=None):
     other="en" if lang=="ja" else "ja"
     account=(f'<a href="/mypage?lang={lang}">{E(session["name"])}'
@@ -106,7 +122,7 @@ def top_page(db,lang,session,filter_name="discussing",query=""):
 <section class=grid>
 <div class=card><h2>① {t(lang,'閲覧する：完全無料','Read: completely free')}</h2><p>{t(lang,'登録不要で研究・議論・反証・証拠・審査結果・台帳を閲覧できます。','No account needed to read research, discussion, refutations, evidence, reviews, and the ledger.')}</p></div>
 <div class=card><h2>② {t(lang,'議論する：クレジット保有','Discuss: credit holders')}</h2><p>{t(lang,'残高1以上で反証・証拠・意見・質問・改善案を投稿できます。投稿では消費しません。','With a balance of 1 or more, post refutations, evidence, opinions, questions, and improvements. Posting costs no credits.')}</p></div>
-<div class=card><h2>③ {t(lang,'研究項目を立てる：1クレジット','Start research: 1 credit')}</h2><p>{t(lang,'1クレジット500円、12クレジット5,000円、有効期限は発行日から160日間。購入額による優遇はありません。','1 credit is JPY 500; 12 credits are JPY 5,000; valid for 160 days from issuance. Purchase amount never brings preferential treatment.')}</p></div>
+<div class=card><h2>③ {t(lang,'研究項目を立てる：1クレジット','Start research: 1 credit')}</h2><p>{t(lang,'1クレジット500円、12クレジット5,000円、有効期限は発行日から160日間。購入額による優遇はありません。','1 credit is JPY 500; 12 credits are JPY 5,000; valid for 160 days from issuance. Purchase amount never brings preferential treatment.')}</p>{purchase_unavailable_notice(lang)}</div>
 </section>
 <form method=get action="/research"><input type=hidden name=lang value={lang}>
 <label>{t(lang,'研究を検索','Search research')}<input name=q value="{E(query)}" placeholder="{t(lang,'キーワード','Keyword')}"></label>
@@ -324,7 +340,9 @@ def purchase_confirm_page(lang,session,csrf,credits):
     timing, expiry, refund terms, and test-environment notice are shown
     explicitly; consent checkbox is required to proceed."""
     price=P.PRICES[credits]
+    disabled="" if purchase_enabled() else " disabled"
     body=f"""<section class=card><h1>{t(lang,'購入内容の最終確認','Confirm your purchase')}</h1>
+{purchase_unavailable_notice(lang)}
 <p class="card warn">{t(lang,'現在はテスト環境です。実際の課金は行われません。本番決済は法務・セキュリティ確認と承認の後に開始します。','Test environment: no real charge will be made. Production payment starts only after legal/security review and approval.')}</p>
 <table>
 <tr><th>{t(lang,'購入数量','Quantity')}</th><td>{credits} credit{'s' if credits!=1 else ''}</td></tr>
@@ -340,7 +358,7 @@ def purchase_confirm_page(lang,session,csrf,credits):
 <form method=post action="/checkout-test"><input type=hidden name=csrf value="{E(csrf)}">
 <input type=hidden name=lang value={lang}><input type=hidden name=credits value={credits}>
 {consent_checkbox(lang,"agree_purchase")}
-<button class=btn>{t(lang,'上記に同意してテスト購入を確定する','Agree and confirm test purchase')}</button></form>
+<button class=btn{disabled}>{t(lang,'上記に同意してテスト購入を確定する','Agree and confirm test purchase') if purchase_enabled() else t(lang,'現在は購入できません','Purchase unavailable')}</button></form>
 <p><a href="/credits?lang={lang}">← {t(lang,'購入数量の選択に戻る','Back to pack selection')}</a></p></section>"""
     return layout(lang,t(lang,"購入内容の最終確認","Confirm purchase"),body,session)
 
@@ -493,17 +511,19 @@ def make_handler(db):
                       f"<div class=card><table><tr><th>#</th><th>{t(lang,'参加者','Participant')}</th><th>{t(lang,'ポイント合計','Total points')}</th><th>{t(lang,'新制度','New system')}</th><th>{t(lang,'旧制度','Legacy')}</th><th>{t(lang,'採用','Accepted')}</th></tr>{rows}</table></div>",session),"text/html")
                 elif u.path=="/credits":
                     form=""
+                    disabled="" if purchase_enabled() else " disabled"
                     if session:
                         form=f"""<form method=post action="/credits/confirm"><input type=hidden name=csrf value="{E(csrf)}">
-<input type=hidden name=lang value={lang}><label>{t(lang,'購入数量','Pack')}<select name=credits>
+<input type=hidden name=lang value={lang}><label>{t(lang,'購入数量','Pack')}<select name=credits{disabled}>
 <option value=1>1 credit — ¥500</option><option value=12>12 credits — ¥5,000</option></select></label>
 <p class=small>{t(lang,'価格は税込、有効期限は発行日から160日間、利用者都合による返金は原則受け付けません（二重決済・誤請求等の例外は個別対応）。譲渡・売買・貸与・換金はできず、利用はExMOS内の研究スレッド新規作成のみです。次の画面で購入内容を最終確認してから確定します。','Tax included; valid 160 days from issuance; refunds for user convenience are in principle not accepted (exceptions such as duplicate charges are handled individually). Non-transferable, not redeemable, usable only to start research threads within ExMOS. You will confirm the details on the next screen before completing the purchase.')}
  <a href="/legal?lang={lang}">{t(lang,'特定商取引法に基づく表示','Legal notice')}</a> ·
  <a href="/credits/terms?lang={lang}">{t(lang,'クレジット規約','Credit Terms')}</a></p>
-<button class=btn>{t(lang,'購入内容を確認する','Review purchase')}</button></form>"""
+<button class=btn{disabled}>{t(lang,'購入内容を確認する','Review purchase') if purchase_enabled() else t(lang,'現在は購入できません','Purchase unavailable')}</button></form>"""
                     else:
                         form=f'<a class=btn href="/register?lang={lang}">{t(lang,"登録して参加する","Register to join")}</a>'
                     body=f"""<section class=card><h1>{t(lang,'クレジット購入','Credits')}</h1>
+{purchase_unavailable_notice(lang)}
 <ul><li>1 credit: ¥500</li><li>12 credits: ¥5,000</li>
 <li>{t(lang,'有効期限：発行日から160日間','Valid for 160 days from issuance')}</li>
 <li>{t(lang,'残高1以上で議論に参加でき、投稿では消費しません','Balance of 1+ enables discussion; posting costs nothing')}</li>
@@ -728,6 +748,13 @@ def make_handler(db):
                     P.delete_session(db,token)
                     return self._redirect(f"/?lang={lang}",
                                           self._clear_cookie_headers())
+                if u.path in ("/credits/confirm","/checkout-test") \
+                        and not purchase_enabled():
+                    return self._send(503,{"error":
+                        "クレジットの購入・決済はまだご利用いただけません"
+                        "（無料の限定テスト運用中です） / Credit purchase "
+                        "and payment are not available yet (free limited "
+                        "test operation)."})
                 if u.path=="/credits/confirm":
                     pid=self._require_self(session,form)
                     if not P.has_current_consent(db,pid):
