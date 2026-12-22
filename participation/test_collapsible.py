@@ -7,7 +7,7 @@ class TestCollapsible(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(); self.db = os.path.join(self.dir, "t.db")
         P.init(self.db)
-        self.pid = P.register(self.db, "提案者", "a@example.com", "pw")
+        self.pid = P.register(self.db, "提案者", "a@example.com", "pw123456")
         P.checkout_test(self.db, self.pid, 12)
         self.prop = P.create_research(
             self.db, self.pid, "知性とは何か", problem="知性の定義が曖昧",

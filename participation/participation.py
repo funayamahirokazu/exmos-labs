@@ -4,7 +4,7 @@ points, ranking, public ledger. Extends Memory Hub DB with new tables only.
 No production payment: checkout is a test-mode mock until legal/security
 review and human approval. Purchase amount never affects review.
 """
-import base64, copy, hashlib, hmac, json, os, secrets, sqlite3, sys, threading, time, uuid
+import base64, copy, hashlib, re, hmac, json, os, secrets, sqlite3, sys, threading, time, uuid
 from datetime import datetime, timezone, timedelta
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "memory_hub"))
@@ -408,6 +408,11 @@ def rate_limit_exceeded(db, kind, key, limit, window_seconds,
                               failures_only) >= limit
 
 def register(db, name, email, password, lang="ja"):
+    name=(name or "").strip(); email=(email or "").strip().lower()
+    if not name or len(name)>100: raise ValueError("invalid name")
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise ValueError("invalid email")
+    if len(password or "")<8: raise ValueError("password must be 8+ characters")
     init(db); con = mh.connect(db); pid = uid()
     try:
         con.execute("INSERT INTO participants(id,name,email,password_hash,lang,created_at,status) VALUES (?,?,?,?,?,?,?)",

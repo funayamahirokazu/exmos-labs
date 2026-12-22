@@ -17,6 +17,9 @@ services:
         value: /tmp/exmos_verify.db
       - key: EXMOS_COOKIE_SECURE
         value: "1"
+      # Renderプロキシ背後で実IPをレート制限に使う
+      - key: EXMOS_TRUST_PROXY
+        value: "1"
       - key: EXMOS_GOOGLE_CLIENT_ID
         sync: false
       - key: EXMOS_GOOGLE_CLIENT_SECRET

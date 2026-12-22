@@ -11,7 +11,7 @@ class TestPerformanceShape(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.db = os.path.join(self.dir, "t.db")
         P.init(self.db)
-        self.pid = P.register(self.db, "提案者", "a@example.com", "pw")
+        self.pid = P.register(self.db, "提案者", "a@example.com", "pw123456")
         P.checkout_test(self.db, self.pid, 12)
         self.prop = P.create_research(self.db, self.pid, "知性とは何か",
                                       idempotency_key="k1")
@@ -57,7 +57,7 @@ class TestPerformanceShape(unittest.TestCase):
             P.invalidate_cache()
 
     def test_balance_only_this_participant(self):
-        other = P.register(self.db, "他者", "b@example.com", "pw")
+        other = P.register(self.db, "他者", "b@example.com", "pw123456")
         self.assertEqual(P.balance(self.db, other), 0)
         self.assertEqual(P.balance(self.db, self.pid), 11)
 

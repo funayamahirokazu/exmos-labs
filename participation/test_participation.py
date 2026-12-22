@@ -5,7 +5,7 @@ import participation as P
 class TestParticipation(unittest.TestCase):
     def setUp(self):
         self.db = os.path.join(tempfile.mkdtemp(), "t.db"); P.init(self.db)
-        self.pid = P.register(self.db, "テスト参加者", "a@example.com", "pw")
+        self.pid = P.register(self.db, "テスト参加者", "a@example.com", "pw123456")
     def test_credit_flow_and_review(self):
         r = P.checkout_test(self.db, self.pid, 12)
         self.assertEqual((r["amount_jpy"], r["balance"]), (5000, 12))

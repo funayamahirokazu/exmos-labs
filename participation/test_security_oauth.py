@@ -81,13 +81,13 @@ class TestPasswordAndLoginLimit(unittest.TestCase):
                                         "oldpw"), pid)
 
     def test_login_lockout(self):
-        P.register(self.db, "A", "a@example.com", "correct")
+        P.register(self.db, "A", "a@example.com", "correct-password")
         for _ in range(P.LOGIN_ACCOUNT_LIMIT):
             with self.assertRaises(ValueError):
                 P.authenticate(self.db, "a@example.com", "wrong",
                                ip="192.0.2.1")
         with self.assertRaises(PermissionError):
-            P.authenticate(self.db, "a@example.com", "correct",
+            P.authenticate(self.db, "a@example.com", "correct-password",
                            ip="192.0.2.1")
 
 class TestOAuth(unittest.TestCase):
@@ -142,7 +142,7 @@ class TestOAuth(unittest.TestCase):
                                  nonce_holder={"nonce": "wrong"}))
 
     def test_no_auto_merge_by_email_and_explicit_link(self):
-        existing = P.register(self.db, "Existing", "gh@example.com", "pw")
+        existing = P.register(self.db, "Existing", "gh@example.com", "pw123456")
         url, state, q = self.begin("github")
         pid = P.complete_oauth(self.db, "github", "code", state,
                                transport=github_transport())
@@ -197,13 +197,13 @@ class TestHttpSecurity(unittest.TestCase):
         return r.status, dict(r.getheaders()), data
     def login_cookie(self, email="u@example.com"):
         self.req("POST", "/register",
-                 urlencode({"name": "U", "email": email, "password": "pw",
+                 urlencode({"name": "U", "email": email, "password": "pw123456",
                             "lang": "ja", "agree_terms": "1",
                             "confirm_eligibility": "1"}),
                  {"Content-Type": "application/x-www-form-urlencoded"})
         con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         con.request("POST", "/login",
-                    json.dumps({"email": email, "password": "pw"}),
+                    json.dumps({"email": email, "password": "pw123456"}),
                     {"Content-Type": "application/json"})
         r = con.getresponse(); body = json.loads(r.read())
         cookies = [v for k, v in r.getheaders() if k.lower() == "set-cookie"]
@@ -225,7 +225,7 @@ class TestHttpSecurity(unittest.TestCase):
 
     def test_other_participant_id_rejected_self_ok(self):
         cookie, csrf, pid = self.login_cookie()
-        other = P.register(self.db, "Other", "o@example.com", "pw")
+        other = P.register(self.db, "Other", "o@example.com", "pw123456")
         status, _, _ = self.req(
             "POST", "/checkout-test",
             json.dumps({"participant_id": other, "credits": 1,

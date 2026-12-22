@@ -15,7 +15,7 @@ sent in the same pipeline), commit()/rollback() close it. Explicit
 BEGIN IMMEDIATE in application code is passed through. The baton keeps
 the server-side connection (and transaction) across round trips.
 """
-import base64, http.client, json, os, re, sqlite3, threading, urllib.error, urllib.parse, urllib.request
+import base64, http.client, json, os, re, sqlite3, threading, time, urllib.error, urllib.parse, urllib.request
 
 _WRITE_RE = re.compile(
     r"^\s*(INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\b", re.I)
@@ -101,6 +101,19 @@ class Cursor:
 _local = threading.local()
 
 def _pooled_post(base, token, payload, timeout):
+    # Retry transient Turso limits (connection concurrency / 429 / 503)
+    # with backoff instead of surfacing a 500 to the visitor.
+    for attempt in range(4):
+        try:
+            return _pooled_post_once(base, token, payload, timeout)
+        except sqlite3.OperationalError as e:
+            msg=str(e).lower()
+            transient=("connections limit" in msg or "429" in msg
+                       or "503" in msg or "too many" in msg)
+            if not transient or attempt==3: raise
+            time.sleep(0.5*(attempt+1))
+
+def _pooled_post_once(base, token, payload, timeout):
     """POST via a thread-local keep-alive HTTPS connection.
 
     Falls back to urllib when a proxy is configured (urllib honours

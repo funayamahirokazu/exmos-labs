@@ -513,6 +513,13 @@ def make_handler(db):
             if not P.verify_csrf(session,csrf):
                 raise PermissionError("CSRF check failed; please log in again")
         def _client_ip(self):
+            # Behind Render's proxy every visitor shares one source IP,
+            # which would make IP rate limits lock out everyone. When
+            # EXMOS_TRUST_PROXY=1 (set on Render), use the first
+            # X-Forwarded-For entry as the client IP for rate limiting.
+            if os.environ.get("EXMOS_TRUST_PROXY")=="1":
+                xff=self.headers.get("X-Forwarded-For","").split(",")[0].strip()
+                if xff: return xff
             return self.client_address[0] if self.client_address else ""
         def _admin_gate(self):
             """Fail-safe admin auth. Returns True if allowed; otherwise
@@ -557,7 +564,7 @@ def make_handler(db):
                     body=f"""<section class=card><h1>{t(lang,'パスワード再設定','Password reset')}</h1>
 <p>{t(lang,'現在メール送信は未接続のため、管理者が発行する再設定トークンで再設定します。運営者へ連絡し、受け取ったトークンを次の画面で入力してください。','Email delivery is not connected yet. An administrator issues a reset token; please contact the operator and enter the token on the next screen.')}</p>
 <a class=btn href="/password/reset?lang={lang}">{t(lang,'トークンで再設定する','Reset with token')}</a></section>"""
-                    self._send(200,layout(lang,"Password reset",body,session),"text/html")
+                    self._send(200,layout(lang,t(lang,"パスワード再設定","Password reset"),body,session),"text/html")
                 elif u.path=="/password/reset":
                     self._send(200,simple_form(lang,t(lang,"パスワード再設定","Password reset"),
                       "/password/reset",
@@ -578,7 +585,7 @@ def make_handler(db):
                         f"<select name=origin><option value=''>{t(lang,'関連付けなし','No link')}</option>"
                         f"{origin_options}</select></label>") if adopted else ""
                     body=f"""<section class=card><h1>{t(lang,'新しい研究項目を立てる','Start a research item')}</h1>
-<p class=warn card>{t(lang,'新しい研究項目の作成には1クレジットを使用します。現在の残高','Creating a research item uses 1 credit. Current balance')}: {session['balance']}</p>
+<p class=warn card>{t(lang,'新しい研究項目の作成には1クレジットを使用します。現在の残高','Creating a research item uses 1 credit. Current balance')}: {session['balance']}{t(lang,'。残高が0のため、現在は作成できません。テスト参加者には管理者からテスト用クレジットを無償で付与します。',' . With a balance of 0 you cannot create one yet; test participants receive free test credits from the admin.') if session['balance']<1 else ''}</p>
 <form method=post action="/research/new"><input type=hidden name=csrf value="{E(csrf)}">
 <input type=hidden name=lang value={lang}><input type=hidden name=idempotency_key value="{secrets.token_urlsafe(16)}">
 <label>{t(lang,'研究タイトル','Title')}<input name=title required></label>
@@ -590,7 +597,7 @@ def make_handler(db):
 {origin_field}
 <label><input type=checkbox name=confirm value=1 required style="width:auto"> {t(lang,'1クレジットを使用して公開研究項目を作成することに同意します','I agree to use 1 credit to create a public research item')}</label><br>
 <button class=btn>{t(lang,'確認して作成する','Confirm and create')}</button></form></section>"""
-                    self._send(200,layout(lang,"New research",body,session),"text/html")
+                    self._send(200,layout(lang,t(lang,"新しい研究項目","New research"),body,session),"text/html")
                 elif re.fullmatch(r"/research/[^/]+",u.path):
                     item=P.get_research(db,u.path.split("/")[2])
                     if not item: return self._send_error(404,"not found",lang,session)
@@ -727,16 +734,16 @@ def make_handler(db):
 <section class=card><h2>{t(lang,'貢献評価履歴','Contribution evaluations')}</h2><ul>{evals or '<li>-</li>'}</ul></section>
 <section class=card><h2>{t(lang,'自分が立てた研究項目','My research')}</h2>{research_cards(m['my_research'],lang)}</section>
 <section class=card><h2>{t(lang,'議論参加・貢献履歴','Discussion / contribution history')}</h2><ul>{contrib or '<li>-</li>'}</ul></section>
-<section class=card><h2>{t(lang,'購入履歴','Purchases')}</h2><pre>{E(json.dumps(m['payments'],ensure_ascii=False,indent=2))}</pre>
-<h2>{t(lang,'クレジット消費・付与履歴','Credit history')}</h2><pre>{E(json.dumps(m['credit_ledger'],ensure_ascii=False,indent=2))}</pre>
-<h2>{t(lang,'ポイント履歴','Point history')}</h2><pre>{E(json.dumps(m['points'],ensure_ascii=False,indent=2))}</pre></section>
+<section class=card><h2>{t(lang,'購入履歴','Purchases')}</h2>{('<pre>'+E(json.dumps(m['payments'],ensure_ascii=False,indent=2))+'</pre>') if m['payments'] else '<p class=meta>-</p>'}
+<h2>{t(lang,'クレジット消費・付与履歴','Credit history')}</h2>{('<pre>'+E(json.dumps(m['credit_ledger'],ensure_ascii=False,indent=2))+'</pre>') if m['credit_ledger'] else '<p class=meta>-</p>'}
+<h2>{t(lang,'ポイント履歴','Point history')}</h2>{('<pre>'+E(json.dumps(m['points'],ensure_ascii=False,indent=2))+'</pre>') if m['points'] else '<p class=meta>-</p>'}</section>
 <section class=card><h2>{t(lang,'連携済み外部アカウント','Linked external accounts')}</h2>
 <ul>{''.join(f"<li>{E(x['provider'])}: {E(x['email'])}</li>" for x in P.linked_providers(db,session["id"])) or '<li>-</li>'}</ul>
 {''.join(f'<a class=btn alt href="/auth/{pr}?lang={lang}">{t(lang,pr+"を連携する","Link "+pr)}</a>' for pr in ("google","github") if P.oauth_enabled(pr))}
 <p class=meta>{t(lang,'連携はログイン済み状態での明示操作でのみ行われます。同一メールでも自動統合はしません。','Linking only happens by explicit action while logged in. Accounts are never auto-merged by email.')}</p></section>
 <form method=post action="/logout"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=lang value={lang}>
 <button class=btn>{t(lang,'ログアウト','Log out')}</button></form>"""
-                    self._send(200,layout(lang,"My page",body,session),"text/html")
+                    self._send(200,layout(lang,t(lang,"マイページ","My page"),body,session),"text/html")
                 elif u.path.startswith("/uploads/"):
                     name=os.path.basename(unquote(u.path.split("/",2)[2]))
                     path=os.path.join(upload_dir,name)
@@ -836,6 +843,7 @@ def make_handler(db):
                 session,token=self._session()
                 raw=self._read_body(); form,attachment=self._parse_form(raw)
                 lang=form.get("lang",["ja"])[0]
+                if lang not in ("ja","en"): lang="ja"
                 is_json="application/json" in self.headers.get("Content-Type","")
                 if u.path=="/consent":
                     if not session: raise PermissionError("login required")
@@ -878,7 +886,7 @@ def make_handler(db):
                     P.record_consent(db,pid,context="register",
                                      eligibility_confirmed=True)
                     if is_json: return self._send(200,{"participant_id":pid})
-                    return self._redirect(f"/credits?lang={lang}",self._login_headers(pid))
+                    return self._redirect(f"/mypage?lang={lang}",self._login_headers(pid))
                 if u.path=="/login":
                     try:
                         pid=P.authenticate(db,form["email"][0],
@@ -975,11 +983,19 @@ def make_handler(db):
                     if not P.has_current_consent(db,session["id"]):
                         return self._redirect(f"/consent?lang={lang}")
                     att=self._save_attachment(attachment)
-                    post=P.add_post(db,session["id"],m.group(1),form["category"][0],form["body"][0],
-                        parent_id=form.get("parent_id",[""])[0],
-                        quote_post_id=form.get("quote_post_id",[""])[0],
-                        evidence_url=form.get("evidence_url",[""])[0],attachment=att,
-                        important=form.get("important",[""])[0]=="1")
+                    try:
+                        post=P.add_post(db,session["id"],m.group(1),form["category"][0],form["body"][0],
+                            parent_id=form.get("parent_id",[""])[0],
+                            quote_post_id=form.get("quote_post_id",[""])[0],
+                            evidence_url=form.get("evidence_url",[""])[0],attachment=att,
+                            important=form.get("important",[""])[0]=="1")
+                    except Exception:
+                        # Do not leave orphan attachment files behind
+                        # when post validation fails.
+                        if att:
+                            try: os.remove(os.path.join(upload_dir,att["path"]))
+                            except OSError: pass
+                        raise
                     if is_json: return self._send(200,{"post_id":post,"balance":P.balance(db,session["id"])})
                     return self._redirect(f"/research/{m.group(1)}?lang={lang}#post-{post}")
                 m=re.fullmatch(r"/posts/([^/]+)/edit",u.path)

@@ -10,8 +10,8 @@ import memory_hub as mh
 class TestPlatform(unittest.TestCase):
     def setUp(self):
         self.dir=tempfile.mkdtemp(); self.db=os.path.join(self.dir,"t.db"); P.init(self.db)
-        self.pid=P.register(self.db,"提案者","a@example.com","pw")
-        self.pid2=P.register(self.db,"議論者","b@example.com","pw")
+        self.pid=P.register(self.db,"提案者","a@example.com","pw123456")
+        self.pid2=P.register(self.db,"議論者","b@example.com","pw123456")
     def make_research(self):
         P.checkout_test(self.db,self.pid,12)
         return P.create_research(self.db,self.pid,"知性とは何か",problem="知性の定義が曖昧",
@@ -107,17 +107,17 @@ class TestHttpE2E(unittest.TestCase):
         self.assertIn("evidence, reproducibility, and falsifiability",body)
         # register (form) -> cookies
         status,headers,_=self.req("POST","/register",
-            urlencode({"name":"参加者","email":"u@example.com","password":"pw","lang":"ja","agree_terms":"1","confirm_eligibility":"1"}),
+            urlencode({"name":"参加者","email":"u@example.com","password":"pw123456","lang":"ja","agree_terms":"1","confirm_eligibility":"1"}),
             {"Content-Type":"application/x-www-form-urlencoded"})
         self.assertEqual(status,303)
         # http.client collapses duplicate Set-Cookie; login via JSON to get both from body/headers
         status,headers,body=self.req("POST","/login",
-            json.dumps({"email":"u@example.com","password":"pw"}),
+            json.dumps({"email":"u@example.com","password":"pw123456"}),
             {"Content-Type":"application/json"})
         self.assertEqual(status,200); csrf=json.loads(body)["csrf"]
         # recover session cookie from a fresh login using raw headers
         con=http.client.HTTPConnection("127.0.0.1",self.port,timeout=5)
-        con.request("POST","/login",json.dumps({"email":"u@example.com","password":"pw"}),
+        con.request("POST","/login",json.dumps({"email":"u@example.com","password":"pw123456"}),
                     {"Content-Type":"application/json"})
         r=con.getresponse(); r.read()
         cookies=[v for k,v in r.getheaders() if k.lower()=="set-cookie"]

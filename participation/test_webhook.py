@@ -6,7 +6,7 @@ import stripe_webhook as W
 class TestWebhook(unittest.TestCase):
     def setUp(self):
         self.db = os.path.join(tempfile.mkdtemp(), "t.db"); P.init(self.db)
-        self.pid = P.register(self.db, "参加者", "w@example.com", "pw")
+        self.pid = P.register(self.db, "参加者", "w@example.com", "pw123456")
     def event(self, amount=5000, sid="cs_test_1"):
         return {"id": "evt_checkout_" + sid, "type": "checkout.session.completed",
                 "data": {"object": {"id": sid, "payment_status": "paid",
