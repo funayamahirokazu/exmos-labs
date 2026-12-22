@@ -1,80 +1,473 @@
 #!/usr/bin/env python3
-"""Participation web pages (ja/en) + admin view. Localhost only.
-Production payment/public launch require legal+security review and approval."""
-import json, os, sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import urlparse, parse_qs
+"""ExMOS research participation platform (test environment, localhost).
+Free reading; discussion requires credit balance >=1 (no per-post charge);
+creating research costs 1 credit. Production payment/public launch require
+legal+security review and human approval. No external CDN dependencies.
+"""
+import html, json, os, re, secrets, sys
+from email import policy
+from email.parser import BytesParser
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs, quote, unquote
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "memory_hub"))
 import participation as P
 import memory_hub as mh
 
-LANDING = {
- "ja": """<!doctype html><meta charset=utf-8><title>ExMOS Labs 参加案内</title>
-<h1>ExMOS Labs 参加案内</h1><p>現理を見出だし、体験を共有し、未来へ継なぐ</p>
-<p>ExMOSの第一目的は、知性とは何かを発見することです。人間とAIが参加し、
-体験・経験・知識・仮説を共有し、議論・反証・検証を繰り返す共同研究基盤です。</p>
-<ul><li>1クレジット 500円 / 12クレジット 5,000円</li>
-<li>提案1件につき1クレジット消費、AI3者合議で審査</li>
-<li>購入額による審査優遇はありません</li>
-<li>採用貢献にはポイントを付与し、公開台帳に記録します</li></ul>
-<p>現在はテスト環境です。本番決済と一般公開は、法務・セキュリティ確認と運営承認の後に開始します。</p>
-<p><a href="/en">English</a> | <a href="/ledger">公開研究台帳</a> | <a href="/ranking">ランキング</a></p>""",
- "en": """<!doctype html><meta charset=utf-8><title>Join ExMOS Labs</title>
-<h1>Join ExMOS Labs</h1><p>Discover principles, share experience, pass them to the future.</p>
-<p>Our first purpose is to discover what intelligence is. Humans and AIs jointly
-share experience, knowledge and hypotheses, and iterate discussion and refutation.</p>
-<ul><li>1 credit: JPY 500 / 12 credits: JPY 5,000</li>
-<li>One proposal costs 1 credit, reviewed by a panel of three AIs</li>
-<li>Purchase amount never affects review outcomes</li>
-<li>Accepted contributions earn points recorded in the public ledger</li></ul>
-<p>Test environment only. Production payment and public launch follow legal/security review and approval.</p>
-<p><a href="/">日本語</a> | <a href="/ledger">Public ledger</a> | <a href="/ranking">Ranking</a></p>""",
-}
+E = lambda x: html.escape(str(x or ""), quote=True)
+STATUS = {"submitted":("議論中・審査待ち","Discussing / awaiting review"),
+          "accepted":("採用","Accepted"), "rejected":("不採用","Not accepted"),
+          "hold":("保留","On hold"), "held":("保留","On hold")}
+CAT_STYLE = {"hypothesis":("💡","#2563eb"),"refutation":("⚔","#dc2626"),
+             "evidence":("🔎","#059669"),"improvement":("🛠","#d97706"),
+             "question":("❓","#7c3aed")}
+CAT_EN = {"hypothesis":"Hypothesis","refutation":"Refutation","evidence":"Evidence",
+          "improvement":"Improvement","question":"Question"}
+FILTERS = [("discussing","議論中","Discussing"),("new","新着","New"),
+           ("active","活発な議論","Active"),("review_waiting","審査待ち","Awaiting review"),
+           ("reviewed","審査完了","Reviewed"),("accepted","採用された研究","Accepted"),
+           ("held","保留中の研究","On hold"),("all","すべて","All")]
+CSS = """
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,'Hiragino Sans',sans-serif;
+background:#f6f7f9;color:#17202a;line-height:1.65}a{color:#1458a6}
+header{background:#10243e;color:#fff;padding:14px 20px;display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+header a{color:#fff;text-decoration:none}header .brand{font-weight:800;font-size:20px}
+main{max-width:1080px;margin:auto;padding:24px 18px 56px}.hero{background:linear-gradient(135deg,#10243e,#17557a);
+color:#fff;border-radius:20px;padding:42px 30px}.hero h1{font-size:clamp(30px,6vw,52px);margin:.1em 0}
+.btn{display:inline-block;background:#f2b705;color:#17202a!important;padding:11px 18px;border-radius:999px;
+font-weight:700;text-decoration:none;border:0;cursor:pointer;margin:4px}.btn.alt{background:#fff}
+.card{background:#fff;border:1px solid #dde3ea;border-radius:16px;padding:20px;margin:16px 0;
+box-shadow:0 2px 10px #0000000d}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;background:#e8eef7;font-size:13px}
+.meta{color:#5b6b7c;font-size:14px}.filters a{display:inline-block;margin:3px;padding:6px 12px;background:#fff;
+border:1px solid #cbd5e1;border-radius:999px;text-decoration:none}.filters a.on{background:#10243e;color:#fff}
+input,textarea,select{width:100%;padding:11px;border:1px solid #b8c4d2;border-radius:10px;margin:5px 0 14px;background:#fff}
+label{font-weight:650}.post{border-left:6px solid #94a3b8}.important{background:#fff8db}
+.ai{border-left-color:#7c3aed;background:#f7f2ff}.small{font-size:14px}.warn{background:#fff3cd;border-color:#f2b705}
+:focus-visible{outline:3px solid #f2b705;outline-offset:2px}table{width:100%;border-collapse:collapse}
+td,th{padding:8px;border-bottom:1px solid #e2e8f0;text-align:left}@media(max-width:640px){main{padding:14px 10px 40px}.hero{padding:28px 20px}}
+"""
+
+def lang_of(q, path=""):
+    if q.get("lang",[""])[0] in ("ja","en"): return q["lang"][0]
+    return "en" if path.startswith("/en") else "ja"
+def t(lang, ja, en): return en if lang=="en" else ja
+def status_label(s,lang): return STATUS.get(s,(s,s))[1 if lang=="en" else 0]
+
+def layout(lang,title,body,session=None):
+    other="en" if lang=="ja" else "ja"
+    account=(f'<a href="/mypage?lang={lang}">{E(session["name"])}'
+             f'（{session["balance"]} credits）</a>' if session else
+             f'<a href="/login?lang={lang}">{t(lang,"ログイン","Log in")}</a> '
+             f'<a href="/register?lang={lang}">{t(lang,"登録","Register")}</a>')
+    return f"""<!doctype html><html lang="{lang}"><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1"><title>{E(title)} | ExMOS Labs</title>
+<style>{CSS}</style></head><body><header><a class=brand href="/?lang={lang}">ExMOS Labs</a>
+<a href="/research?lang={lang}">{t(lang,"研究を探す","Explore research")}</a>
+<a href="/ledger?lang={lang}">{t(lang,"研究台帳","Research ledger")}</a>
+<a href="/ranking?lang={lang}">{t(lang,"ランキング","Ranking")}</a>
+<a href="/credits?lang={lang}">{t(lang,"クレジット","Credits")}</a>{account}
+<a href="?lang={other}">{'English' if other=='en' else '日本語'}</a></header>
+<main>{body}<p class="meta">Mission: {t(lang,"現理を見出し、体験を共有し、未来へ継なぐ。","Discover principles, share experience, pass them to the future.")}<br>
+Vision: {t(lang,"知性を発見し、知性を理解し、知性を育て、未来へ継承する。","Discover, understand, nurture, and pass on intelligence.")}</p>
+<p class="meta">{t(lang,"現在はテスト環境です。本番決済と一般公開は法務・セキュリティ確認と承認の後に開始します。","Test environment only. Production payment and public launch follow legal/security review and approval.")}</p>
+</main></body></html>"""
+
+def research_cards(items,lang):
+    if not items: return f"<div class=card>{t(lang,'該当する研究はまだありません。','No research items yet.')}</div>"
+    out=[]
+    for x in items:
+        summary=(x["problem"] or x["body"])[:180]
+        out.append(f"""<article class=card><span class=badge>{E(status_label(x['status'],lang))}</span>
+<h3><a href="/research/{x['id']}?lang={lang}">{E(x['title'])}</a></h3><p>{E(summary)}</p>
+<p class=meta>{t(lang,'提案者','Proposer')}: {E(x['participant'])} · {t(lang,'参加人数','Participants')}: {x['participant_count']}
+· {t(lang,'投稿数','Posts')}: {x['post_count']} · {t(lang,'最終更新','Updated')}: {E(x['last_activity'][:16].replace('T',' '))}
+· {t(lang,'審査','Review')}: {E(status_label(x['status'],lang))}</p></article>""")
+    return "".join(out)
+
+def top_page(db,lang,session,filter_name="discussing",query=""):
+    items=P.search_research(db,query) if query else P.list_research(db,filter_name)
+    filters="".join(f'<a class="{"on" if f==filter_name and not query else ""}" '
+                    f'href="/research?filter={f}&lang={lang}">{E(en if lang=="en" else ja)}</a>'
+                    for f,ja,en in FILTERS)
+    body=f"""<section class=hero><p>ExMOS Labs</p>
+<h1>{t(lang,'人間とAIで、知性の根本原理を探究する。','Exploring the fundamental principles of intelligence, together with AI.')}</h1>
+<p>{t(lang,'あなたの疑問や仮説が、未来の知性を変えるかもしれない。世界中の人間とAIが知識・経験・反証を持ち寄り、知性の現理を探究する共同研究プラットフォームです。','Your question or hypothesis may change the intelligence of the future. People and AIs around the world bring knowledge, experience, and refutation to explore what intelligence is.')}</p>
+<a class=btn href="/research?lang={lang}">{t(lang,'研究を探す','Explore research')}</a>
+<a class="btn alt" href="/credits?lang={lang}">{t(lang,'研究に参加する','Join the research')}</a>
+<a class="btn alt" href="/research/new?lang={lang}">{t(lang,'新しい研究項目を立てる','Start a research item')}</a></section>
+<section class=grid>
+<div class=card><h2>① {t(lang,'閲覧する：完全無料','Read: completely free')}</h2><p>{t(lang,'登録不要で研究・議論・反証・証拠・審査結果・台帳を閲覧できます。','No account needed to read research, discussion, refutations, evidence, reviews, and the ledger.')}</p></div>
+<div class=card><h2>② {t(lang,'議論する：クレジット保有','Discuss: credit holders')}</h2><p>{t(lang,'残高1以上で反証・証拠・意見・質問・改善案を投稿できます。投稿では消費しません。','With a balance of 1 or more, post refutations, evidence, opinions, questions, and improvements. Posting costs no credits.')}</p></div>
+<div class=card><h2>③ {t(lang,'研究項目を立てる：1クレジット','Start research: 1 credit')}</h2><p>{t(lang,'1クレジット500円、12クレジット5,000円、有効期限は購入から6か月。購入額による優遇はありません。','1 credit is JPY 500; 12 credits are JPY 5,000; valid for 6 months. Purchase amount never brings preferential treatment.')}</p></div>
+</section>
+<form method=get action="/research"><input type=hidden name=lang value={lang}>
+<label>{t(lang,'研究を検索','Search research')}<input name=q value="{E(query)}" placeholder="{t(lang,'キーワード','Keyword')}"></label>
+<button class=btn>{t(lang,'検索','Search')}</button></form>
+<nav class=filters aria-label="filters">{filters}</nav>{research_cards(items,lang)}"""
+    return layout(lang,t(lang,"研究トップ","Research"),body,session)
+
+def post_html(post,lang,session,csrf):
+    icon,color=CAT_STYLE.get(post["category"],("•","#64748b"))
+    label=CAT_EN.get(post["category"],post["category"]) if lang=="en" else post["category_label"]
+    evidence=""
+    if post["evidence_url"]:
+        evidence=f'<p>🔗 <a href="{E(post["evidence_url"])}" rel="noopener noreferrer">{E(post["evidence_url"])}</a></p>'
+    if post["attachment_path"]:
+        evidence+=f'<p>📎 <a href="/uploads/{E(post["attachment_path"])}">{E(post["attachment_name"])}</a> ({post["attachment_size"]} bytes)</p>'
+    edits="".join(f'<li>{E(e["created_at"][:16])}: {E(e["old_body"])} → {E(e["new_body"])}</li>' for e in post["edits"])
+    edit_form=""
+    if session and session["id"]==post["participant_id"]:
+        edit_form=f"""<details><summary>{t(lang,'編集する（履歴は保存されます）','Edit (history is kept)')}</summary>
+<form method=post action="/posts/{post['id']}/edit"><input type=hidden name=csrf value="{E(csrf)}">
+<input type=hidden name=lang value={lang}><textarea name=body required>{E(post['body'])}</textarea>
+<button class=btn>{t(lang,'編集を保存','Save edit')}</button></form></details>"""
+    return f"""<article class="card post {'important' if post['important'] or post['category'] in ('refutation','evidence') else ''}"
+style="border-left-color:{color}" id="post-{post['id']}">
+<p><span class=badge>{icon} {E(label)}</span> <strong>{E(post['author'])}</strong>
+<span class=badge>{'AI' if post['author_type']=='ai' else t(lang,'人間','Human')}</span>
+<span class=meta>{E(post['created_at'][:16].replace('T',' '))}</span></p>
+<p>{E(post['body']).replace(chr(10),'<br>')}</p>{evidence}
+<p class=meta>{('↩ '+t(lang,'返信先','Reply to')+f' <a href="#post-{E(post["parent_id"])}">{E(post["parent_id"])}</a>') if post['parent_id'] else ''}
+{('❝ '+t(lang,'引用','Quote')+f' <a href="#post-{E(post["quote_post_id"])}">{E(post["quote_post_id"])}</a>') if post['quote_post_id'] else ''}
+· <a href="?lang={lang}&parent={post['id']}&quote={post['id']}#post-form">{t(lang,'引用して返信','Quote & reply')}</a></p>
+{('<details><summary>'+t(lang,'編集履歴','Edit history')+'</summary><ul>'+edits+'</ul></details>') if edits else ''}{edit_form}</article>"""
+
+def thread_page(db,lang,session,csrf,item,q):
+    posts="".join(post_html(p,lang,session,csrf) for p in item["posts"]) or \
+        f"<div class=card>{t(lang,'まだ投稿はありません。','No posts yet.')}</div>"
+    reviews="".join(f"""<article class="card post ai"><p><span class=badge>AI</span>
+<strong>{E(r['reviewer'])}</strong> · {E(r['verdict'])} · <span class=meta>{E(r['created_at'][:16])}</span></p>
+<p>{E(r['rationale'])}</p><p class=meta>{E(json.dumps(r['scores'],ensure_ascii=False))}</p></article>"""
+                    for r in item["reviews"])
+    if session and session["balance"]>=1:
+        cats="".join(f'<option value="{k}">{CAT_STYLE[k][0]} {E(CAT_EN[k] if lang=="en" else v)}</option>'
+                     for k,v in P.POST_CATEGORIES.items())
+        form=f"""<section class=card id=post-form><h2>{t(lang,'議論に参加する','Join the discussion')}</h2>
+<p class=small>{t(lang,'投稿ではクレジットを消費しません。個人情報・機密情報は投稿しないでください。','Posting costs no credits. Do not post personal or confidential information.')}</p>
+<form method=post enctype="multipart/form-data" action="/research/{item['id']}/posts">
+<input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=lang value={lang}>
+<input type=hidden name=parent_id value="{E(q.get('parent',[''])[0])}">
+<input type=hidden name=quote_post_id value="{E(q.get('quote',[''])[0])}">
+<label>{t(lang,'分類','Category')}<select name=category>{cats}</select></label>
+<label>{t(lang,'投稿内容','Post')}<textarea name=body required rows=5></textarea></label>
+<label>{t(lang,'証拠URL（任意）','Evidence URL (optional)')}<input name=evidence_url type=url placeholder="https://"></label>
+<label>{t(lang,'画像・資料添付（任意、2MBまで、png/jpg/gif/pdf/txt/md）','Attachment (optional, up to 2MB)')}<input name=attachment type=file accept=".png,.jpg,.jpeg,.gif,.pdf,.txt,.md"></label>
+<label><input type=checkbox name=important value=1 style="width:auto"> {t(lang,'重要な反証・証拠として強調','Highlight as important')}</label><br>
+<button class=btn>{t(lang,'投稿する（消費なし）','Post (no credit charge)')}</button></form></section>"""
+    else:
+        form=f"""<section class="card warn"><h2>{t(lang,'議論に参加するにはクレジット保有が必要です','A credit balance is required to discuss')}</h2>
+<p>{t(lang,'閲覧は完全無料です。クレジット残高が1以上になると、投稿ごとの消費なしで議論に参加できます。','Reading is completely free. With a balance of 1 or more, you can discuss with no per-post charge.')}</p>
+<a class=btn href="/credits?lang={lang}">{t(lang,'クレジット案内を見る','See credits')}</a>
+<a class="btn alt" href="/login?lang={lang}">{t(lang,'ログイン','Log in')}</a></section>"""
+    related=P.related_research(db,item["id"])
+    mem=P.related_memories(db,item["id"])
+    body=f"""<p><a href="/research?lang={lang}">← {t(lang,'研究一覧','Research list')}</a></p>
+<article class=card><span class=badge>{E(status_label(item['status'],lang))}</span><h1>{E(item['title'])}</h1>
+<p>{E(item['problem'] or item['body'])}</p>
+<dl><dt>{t(lang,'仮説・考え','Hypothesis')}</dt><dd>{E(item['hypothesis'])}</dd>
+<dt>{t(lang,'根拠となる体験・知識・資料','Grounds')}</dt><dd>{E(item['grounds'])}</dd>
+<dt>{t(lang,'何を明らかにしたいか','Goal')}</dt><dd>{E(item['goal'])}</dd>
+<dt>{t(lang,'検証・反証してほしいこと','Please verify / refute')}</dt><dd>{E(item['verification_request'])}</dd></dl>
+<p class=meta>{t(lang,'提案者','Proposer')}: {E(item['participant'])} · {t(lang,'作成','Created')}: {E(item['created_at'][:16].replace('T',' '))}
+· {t(lang,'議論期間','Discussion until')}: {E((item['discussion_ends_at'] or '')[:16].replace('T',' '))}
+· {t(lang,'参加人数','Participants')}: {item['participant_count']} · {t(lang,'投稿数','Posts')}: {item['post_count']}</p>
+{('<p><strong>'+t(lang,'審査理由','Review reason')+':</strong> '+E(item['review_reason'])+'</p>') if item.get('review_reason') else ''}
+</article><h2>{t(lang,'議論・反証・証拠','Discussion, refutation, evidence')}</h2>{posts}
+<h2>{t(lang,'AI3者合議の審査','AI panel review')}</h2>{reviews or '<div class=card>'+t(lang,'審査はまだ行われていません。','Not reviewed yet.')+'</div>'}
+{form}<section class=card><h2>{t(lang,'関連する研究','Related research')}</h2>{research_cards(related,lang)}
+<h3>Memory Hub</h3><p class=meta>{t(lang,'関連記憶ID','Linked memory IDs')}: {E(', '.join(mem['linked_memory_ids']))}</p>
+<ul>{''.join('<li>'+E(m['title'])+' ('+E(m['id'])+')</li>' for m in mem['memories'])}</ul></section>"""
+    return layout(lang,item["title"],body,session)
+
+def simple_form(lang,title,action,fields,button,session=None,extra=""):
+    inputs="".join(f'<label>{E(label)}<input name={name} type={typ} required></label>'
+                   for name,label,typ in fields)
+    return layout(lang,title,f"""<section class=card><h1>{E(title)}</h1>{extra}
+<form method=post action="{action}"><input type=hidden name=lang value={lang}>{inputs}
+<button class=btn>{E(button)}</button></form></section>""",session)
 
 def make_handler(db):
+    upload_dir=os.environ.get("EXMOS_UPLOAD_DIR") or os.path.join(os.path.dirname(os.path.abspath(db)),"uploads")
     class H(BaseHTTPRequestHandler):
-        def _send(self, code, body, ctype="application/json"):
-            data = body.encode() if isinstance(body, str) else json.dumps(body, ensure_ascii=False).encode()
-            self.send_response(code); self.send_header("Content-Type", ctype + "; charset=utf-8")
-            self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+        def log_message(self,*a): pass
+        def _send(self,code,body,ctype="application/json",headers=None):
+            data=body.encode() if isinstance(body,str) else \
+                (body if isinstance(body,bytes) else json.dumps(body,ensure_ascii=False).encode())
+            self.send_response(code); self.send_header("Content-Type",ctype+"; charset=utf-8")
+            self.send_header("Content-Length",str(len(data)))
+            self.send_header("X-Content-Type-Options","nosniff")
+            for k,v in (headers or []): self.send_header(k,v)
+            self.end_headers(); self.wfile.write(data)
+        def _cookies(self):
+            c=SimpleCookie(); c.load(self.headers.get("Cookie","")); return c
+        def _session(self):
+            c=self._cookies(); token=c["exmos_session"].value if "exmos_session" in c else ""
+            return P.session_participant(db,token),token
+        def _csrf(self):
+            c=self._cookies(); return c["exmos_csrf"].value if "exmos_csrf" in c else ""
+        def _wants_html(self): return "text/html" in self.headers.get("Accept","")
+        def _redirect(self,url,headers=None):
+            self._send(303,"", "text/html",[("Location",url)]+(headers or []))
+        def _check_csrf(self,session,form):
+            if not P.verify_csrf(session,form.get("csrf",[""])[0]):
+                raise PermissionError("CSRF check failed; please log in again")
         def do_GET(self):
-            u = urlparse(self.path)
-            if u.path in ("/", "/ja"): self._send(200, LANDING["ja"], "text/html")
-            elif u.path == "/en": self._send(200, LANDING["en"], "text/html")
-            elif u.path == "/ledger": self._send(200, P.public_ledger(db))
-            elif u.path == "/ranking": self._send(200, P.ranking(db))
-            elif u.path == "/admin":
-                if os.environ.get("EXMOS_ADMIN_TOKEN") and \
-                   self.headers.get("Authorization") != f"Bearer {os.environ['EXMOS_ADMIN_TOKEN']}":
-                    return self._send(401, {"error": "unauthorized"})
-                self._send(200, {"ranking": P.ranking(db), "ledger": P.public_ledger(db),
-                                 "report": mh.daily_report(db)})
-            else: self._send(404, {"error": "not found"})
-        def do_POST(self):
-            u = urlparse(self.path)
+            u=urlparse(self.path); q=parse_qs(u.query); lang=lang_of(q,u.path)
+            session,_=self._session(); csrf=self._csrf()
             try:
-                length = int(self.headers.get("Content-Length", 0))
-                if length > 1_000_000: return self._send(413, {"error": "too large"})
-                body = json.loads(self.rfile.read(length) or b"{}")
-                if u.path == "/register":
-                    pid = P.register(db, body["name"], body["email"], body["password"], body.get("lang", "ja"))
-                    self._send(200, {"participant_id": pid})
-                elif u.path == "/checkout-test":
-                    self._send(200, P.checkout_test(db, body["participant_id"], int(body["credits"])))
-                elif u.path == "/proposals":
-                    prop = P.submit_proposal(db, body["participant_id"], body["title"], body["body"],
-                                             body.get("public_consent", False))
-                    self._send(200, {"proposal_id": prop, "balance": P.balance(db, body["participant_id"])})
-                elif u.path == "/review":
-                    self._send(200, P.run_review(db, body["proposal_id"]))
-                else: self._send(404, {"error": "not found"})
+                if u.path in ("/","/ja","/en","/research"):
+                    self._send(200,top_page(db,lang,session,q.get("filter",["discussing"])[0],
+                                            q.get("q",[""])[0]),"text/html")
+                elif u.path=="/research/new":
+                    if not session: return self._redirect(f"/login?lang={lang}")
+                    body=f"""<section class=card><h1>{t(lang,'新しい研究項目を立てる','Start a research item')}</h1>
+<p class=warn card>{t(lang,'新しい研究項目の作成には1クレジットを使用します。現在の残高','Creating a research item uses 1 credit. Current balance')}: {session['balance']}</p>
+<form method=post action="/research/new"><input type=hidden name=csrf value="{E(csrf)}">
+<input type=hidden name=lang value={lang}><input type=hidden name=idempotency_key value="{secrets.token_urlsafe(16)}">
+<label>{t(lang,'研究タイトル','Title')}<input name=title required></label>
+<label>{t(lang,'問題提起','Problem')}<textarea name=problem required></textarea></label>
+<label>{t(lang,'仮説・考え','Hypothesis')}<textarea name=hypothesis></textarea></label>
+<label>{t(lang,'根拠となる体験・知識・資料','Grounds / experience / sources')}<textarea name=grounds></textarea></label>
+<label>{t(lang,'何を明らかにしたいか','What do you want to clarify?')}<textarea name=goal></textarea></label>
+<label>{t(lang,'参加者に検証・反証してほしいこと','What should participants verify or refute?')}<textarea name=verification_request></textarea></label>
+<label><input type=checkbox name=confirm value=1 required style="width:auto"> {t(lang,'1クレジットを使用して公開研究項目を作成することに同意します','I agree to use 1 credit to create a public research item')}</label><br>
+<button class=btn>{t(lang,'確認して作成する','Confirm and create')}</button></form></section>"""
+                    self._send(200,layout(lang,"New research",body,session),"text/html")
+                elif re.fullmatch(r"/research/[^/]+",u.path):
+                    item=P.get_research(db,u.path.split("/")[2])
+                    if not item: return self._send(404,{"error":"not found"})
+                    if q.get("format",[""])[0]=="json": return self._send(200,item)
+                    self._send(200,thread_page(db,lang,session,csrf,item,q),"text/html")
+                elif u.path=="/ledger":
+                    ledger=[x for x in P.public_ledger(db) if x["status"] in ("accepted","rejected","hold")]
+                    if not self._wants_html() and q.get("format",[""])[0]!="html":
+                        return self._send(200,P.public_ledger(db))
+                    cards=[]
+                    for x in ledger:
+                        item=P.get_research(db,x["id"])
+                        cards.append(f"""<article class=card><span class=badge>{E(status_label(x['status'],lang))}</span>
+<h3><a href="/research/{x['id']}?lang={lang}">{E(x['title'])}</a></h3><p>{E(x['problem'] or x['body'])}</p>
+<p><strong>{t(lang,'議論の要約','Discussion summary')}:</strong> {E(' / '.join(p['body'][:120] for p in x['posts'][:3]))}</p>
+<p><strong>{t(lang,'重要な反証・証拠','Key refutations / evidence')}:</strong> {E(' / '.join(p['body'][:120] for p in x['important_posts'][:3]))}</p>
+<p><strong>{t(lang,'審査結果・理由','Review result / reason')}:</strong> {E(status_label(x['status'],lang))} {E(item.get('review_reason','') if item else '')}</p>
+<ul>{''.join('<li>AI '+E(r['reviewer'])+': '+E(r['verdict'])+' — '+E(r['rationale'][:300])+'</li>' for r in x['reviews'])}</ul>
+<p class=meta>{t(lang,'関連研究','Related')}: {E(', '.join(r['title'] for r in P.related_research(db,x['id'],3)))}</p></article>""")
+                    self._send(200,layout(lang,t(lang,"研究台帳","Research ledger"),
+                        f"<h1>{t(lang,'研究台帳','Research ledger')}</h1><p>{t(lang,'採用されなかった研究も削除せず、将来の研究につながるよう保存・検索できます。','Research that was not accepted is kept and searchable for future work.')}</p>"
+                        +("".join(cards) or f"<div class=card>{t(lang,'審査完了した研究はまだありません。','No reviewed research yet.')}</div>"),session),"text/html")
+                elif u.path=="/ranking":
+                    if not self._wants_html() and q.get("format",[""])[0]!="html":
+                        return self._send(200,P.ranking(db))
+                    rows="".join(f"<tr><td>{i+1}</td><td>{E(r['name'])}</td><td>{r['points']}</td><td>{r['accepted']}</td></tr>"
+                                 for i,r in enumerate(P.ranking(db)))
+                    self._send(200,layout(lang,"Ranking",
+                      f"<h1>{t(lang,'貢献ランキング','Contribution ranking')}</h1><p>{t(lang,'購入額・保有クレジットではなく、採用された貢献に基づきます。','Based on accepted contributions, not purchase amount or credit balance.')}</p>"
+                      f"<div class=card><table><tr><th>#</th><th>{t(lang,'参加者','Participant')}</th><th>{t(lang,'ポイント','Points')}</th><th>{t(lang,'採用','Accepted')}</th></tr>{rows}</table></div>",session),"text/html")
+                elif u.path=="/credits":
+                    form=""
+                    if session:
+                        form=f"""<form method=post action="/checkout-test"><input type=hidden name=csrf value="{E(csrf)}">
+<input type=hidden name=lang value={lang}><label>{t(lang,'購入数量','Pack')}<select name=credits>
+<option value=1>1 credit — ¥500</option><option value=12>12 credits — ¥5,000</option></select></label>
+<button class=btn>{t(lang,'テスト購入する','Test purchase')}</button></form>"""
+                    else:
+                        form=f'<a class=btn href="/register?lang={lang}">{t(lang,"登録して参加する","Register to join")}</a>'
+                    body=f"""<section class=card><h1>{t(lang,'クレジット購入','Credits')}</h1>
+<ul><li>1 credit: ¥500</li><li>12 credits: ¥5,000</li>
+<li>{t(lang,'有効期限：購入から6か月','Valid for 6 months from purchase')}</li>
+<li>{t(lang,'残高1以上で議論に参加でき、投稿では消費しません','Balance of 1+ enables discussion; posting costs nothing')}</li>
+<li>{t(lang,'新しい研究項目の作成で1クレジット消費します','Starting a research item costs 1 credit')}</li>
+<li>{t(lang,'購入額・保有数で発言力・審査・採用確率は変わりません','Purchase amount and balance never affect voice, review, or acceptance')}</li></ul>
+<p class="card warn">{t(lang,'現在はテスト環境です。実際の課金は行われません。本番決済は法務・セキュリティ確認と承認の後に開始します。','Test environment: no real charge. Production payment starts only after legal/security review and approval.')}</p>{form}</section>"""
+                    self._send(200,layout(lang,"Credits",body,session),"text/html")
+                elif u.path=="/login":
+                    self._send(200,simple_form(lang,t(lang,"ログイン","Log in"),"/login",
+                      [("email","Email","email"),("password",t(lang,"パスワード","Password"),"password")],
+                      t(lang,"ログイン","Log in"),session),"text/html")
+                elif u.path=="/register":
+                    self._send(200,simple_form(lang,t(lang,"参加者登録","Register"),"/register",
+                      [("name",t(lang,"名前","Name"),"text"),("email","Email","email"),
+                       ("password",t(lang,"パスワード","Password"),"password")],
+                      t(lang,"登録する","Register"),session,
+                      f"<p>{t(lang,'閲覧だけなら登録は不要です。議論・研究作成には登録とクレジットが必要です。','Registration is not needed to read. Discussion and creating research require an account and credits.')}</p>"),"text/html")
+                elif u.path=="/mypage":
+                    if not session: return self._redirect(f"/login?lang={lang}")
+                    m=P.mypage(db,session["id"])
+                    notif="".join(f"<li>{'●' if not n['is_read'] else '○'} {E(n['message'])} <span class=meta>{E(n['created_at'][:16])}</span></li>"
+                                  for n in m["notifications"])
+                    contrib="".join(f"<li>[{E(c['category_label'])}] <a href=\"/research/{c['proposal_id']}?lang={lang}\">{E(c['research_title'])}</a>: {E(c['body'][:160])}</li>"
+                                    for c in m["contributions"])
+                    body=f"""<h1>{t(lang,'マイページ','My page')}</h1><section class=grid>
+<div class=card><h2>{t(lang,'クレジット残高','Credit balance')}</h2><p style="font-size:36px">{m['balance']}</p>
+<a class=btn href="/credits?lang={lang}">{t(lang,'クレジット案内','Credits')}</a></div>
+<div class=card><h2>{t(lang,'貢献ポイント','Contribution points')}</h2><p style="font-size:36px">{m['points_total']}</p>
+<p>{t(lang,'ランキング','Rank')}: {m['my_rank'] or '-'}<br>{t(lang,'購入額・保有数とは別に、採用された貢献で評価します。','Evaluated by accepted contributions, separately from purchases and balance.')}</p></div></section>
+<section class=card><h2>{t(lang,'通知','Notifications')}</h2><ul>{notif or '<li>-</li>'}</ul>
+<form method=post action="/notifications/read"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=lang value={lang}>
+<button class=btn>{t(lang,'既読にする','Mark read')}</button></form></section>
+<section class=card><h2>{t(lang,'自分が立てた研究項目','My research')}</h2>{research_cards(m['my_research'],lang)}</section>
+<section class=card><h2>{t(lang,'議論参加・貢献履歴','Discussion / contribution history')}</h2><ul>{contrib or '<li>-</li>'}</ul></section>
+<section class=card><h2>{t(lang,'購入履歴','Purchases')}</h2><pre>{E(json.dumps(m['payments'],ensure_ascii=False,indent=2))}</pre>
+<h2>{t(lang,'クレジット消費・付与履歴','Credit history')}</h2><pre>{E(json.dumps(m['credit_ledger'],ensure_ascii=False,indent=2))}</pre>
+<h2>{t(lang,'ポイント履歴','Point history')}</h2><pre>{E(json.dumps(m['points'],ensure_ascii=False,indent=2))}</pre></section>
+<form method=post action="/logout"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=lang value={lang}>
+<button class=btn>{t(lang,'ログアウト','Log out')}</button></form>"""
+                    self._send(200,layout(lang,"My page",body,session),"text/html")
+                elif u.path.startswith("/uploads/"):
+                    name=os.path.basename(unquote(u.path.split("/",2)[2]))
+                    path=os.path.join(upload_dir,name)
+                    if not os.path.isfile(path): return self._send(404,{"error":"not found"})
+                    ext=os.path.splitext(name)[1].lower()
+                    ctype={".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",
+                           ".gif":"image/gif",".pdf":"application/pdf"}.get(ext,"text/plain")
+                    self._send(200,open(path,"rb").read(),ctype,
+                               [("Content-Disposition",f'inline; filename="{name}"')])
+                elif u.path=="/admin":
+                    if os.environ.get("EXMOS_ADMIN_TOKEN") and \
+                       self.headers.get("Authorization")!=f"Bearer {os.environ['EXMOS_ADMIN_TOKEN']}":
+                        return self._send(401,{"error":"unauthorized"})
+                    items=P.list_research(db,"all")
+                    self._send(200,{"ranking":P.ranking(db),"ledger":P.public_ledger(db),
+                        "research":items,"lifecycle":[P.evaluate_lifecycle(db,x["id"]) for x in items],
+                        "report":mh.daily_report(db)})
+                else: self._send(404,{"error":"not found"})
             except Exception as e:
-                self._send(400, {"error": str(e)})
+                self._send(400,{"error":str(e)})
+        def _read_body(self):
+            length=int(self.headers.get("Content-Length",0))
+            if length>3_000_000: raise ValueError("too large")
+            return self.rfile.read(length)
+        def _parse_form(self,raw):
+            ctype=self.headers.get("Content-Type","")
+            if "multipart/form-data" in ctype:
+                msg=BytesParser(policy=policy.default).parsebytes(
+                    f"Content-Type: {ctype}\r\nMIME-Version: 1.0\r\n\r\n".encode()+raw)
+                form={}; attachment=None
+                for part in msg.iter_parts():
+                    name=part.get_param("name",header="content-disposition")
+                    filename=part.get_filename()
+                    payload=part.get_payload(decode=True) or b""
+                    if filename:
+                        attachment={"name":filename,"type":part.get_content_type(),
+                                    "size":len(payload),"data":payload}
+                    else:
+                        form.setdefault(name,[]).append(payload.decode("utf-8","replace"))
+                return form,attachment
+            if "application/json" in ctype:
+                data=json.loads(raw or b"{}")
+                return {k:[str(v)] for k,v in data.items()},None
+            return parse_qs(raw.decode("utf-8","replace")),None
+        def _save_attachment(self,attachment):
+            if not attachment or not attachment["size"]: return None
+            if attachment["size"]>2_000_000: raise ValueError("attachment too large (2MB max)")
+            ext=os.path.splitext(attachment["name"])[1].lower()
+            if ext not in (".png",".jpg",".jpeg",".gif",".pdf",".txt",".md"):
+                raise ValueError("attachment type not allowed")
+            os.makedirs(upload_dir,exist_ok=True)
+            stored=secrets.token_hex(12)+ext
+            with open(os.path.join(upload_dir,stored),"wb") as f: f.write(attachment["data"])
+            return {"name":os.path.basename(attachment["name"]),"type":attachment["type"],
+                    "size":attachment["size"],"path":stored}
+        def _login_headers(self,pid):
+            token,csrf=P.create_session(db,pid)
+            secure="; Secure" if os.environ.get("EXMOS_COOKIE_SECURE") else ""
+            return [("Set-Cookie",f"exmos_session={token}; HttpOnly; SameSite=Lax; Path=/{secure}"),
+                    ("Set-Cookie",f"exmos_csrf={csrf}; SameSite=Lax; Path=/{secure}")]
+        def do_POST(self):
+            u=urlparse(self.path); session,token=self._session()
+            try:
+                raw=self._read_body(); form,attachment=self._parse_form(raw)
+                lang=form.get("lang",["ja"])[0]
+                is_json="application/json" in self.headers.get("Content-Type","")
+                if u.path=="/register":
+                    pid=P.register(db,form["name"][0],form["email"][0],form["password"][0],lang)
+                    if is_json: return self._send(200,{"participant_id":pid})
+                    return self._redirect(f"/credits?lang={lang}",self._login_headers(pid))
+                if u.path=="/login":
+                    pid=P.authenticate(db,form["email"][0],form["password"][0])
+                    if is_json:
+                        tok,csrf=P.create_session(db,pid)
+                        return self._send(200,{"participant_id":pid,"csrf":csrf},
+                                          headers=self._login_headers(pid) if False else
+                                          [("Set-Cookie",f"exmos_session={tok}; HttpOnly; SameSite=Lax; Path=/"),
+                                           ("Set-Cookie",f"exmos_csrf={csrf}; SameSite=Lax; Path=/")])
+                    return self._redirect(f"/mypage?lang={lang}",self._login_headers(pid))
+                if u.path=="/logout":
+                    if session: self._check_csrf(session,form)
+                    P.delete_session(db,token)
+                    return self._redirect(f"/?lang={lang}",
+                      [("Set-Cookie","exmos_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"),
+                       ("Set-Cookie","exmos_csrf=; SameSite=Lax; Path=/; Max-Age=0")])
+                if u.path=="/checkout-test":
+                    if session and not is_json:
+                        self._check_csrf(session,form); pid=session["id"]
+                    else:
+                        pid=form.get("participant_id",[session["id"] if session else ""])[0]
+                    result=P.checkout_test(db,pid,int(form["credits"][0]))
+                    if is_json: return self._send(200,result)
+                    return self._redirect(f"/mypage?lang={lang}")
+                if u.path=="/proposals":  # legacy JSON API
+                    prop=P.submit_proposal(db,form["participant_id"][0],form["title"][0],
+                        form["body"][0],form.get("public_consent",["false"])[0].lower() in ("1","true"),
+                        form.get("idempotency_key",[""])[0])
+                    return self._send(200,{"proposal_id":prop,
+                                           "balance":P.balance(db,form["participant_id"][0])})
+                if u.path=="/review":  # legacy JSON API (thread context included)
+                    return self._send(200,P.run_review(db,form["proposal_id"][0]))
+                if u.path=="/research/new":
+                    if not session: raise PermissionError("login required")
+                    self._check_csrf(session,form)
+                    if form.get("confirm",[""])[0]!="1": raise ValueError("confirmation required")
+                    prop=P.create_research(db,session["id"],form["title"][0],public_consent=True,
+                        problem=form.get("problem",[""])[0],hypothesis=form.get("hypothesis",[""])[0],
+                        grounds=form.get("grounds",[""])[0],goal=form.get("goal",[""])[0],
+                        verification_request=form.get("verification_request",[""])[0],
+                        idempotency_key=form.get("idempotency_key",[""])[0])
+                    if is_json: return self._send(200,{"proposal_id":prop,"balance":P.balance(db,session["id"])})
+                    return self._redirect(f"/research/{prop}?lang={lang}")
+                m=re.fullmatch(r"/research/([^/]+)/posts",u.path)
+                if m:
+                    if not session: raise PermissionError("login required")
+                    self._check_csrf(session,form)
+                    att=self._save_attachment(attachment)
+                    post=P.add_post(db,session["id"],m.group(1),form["category"][0],form["body"][0],
+                        parent_id=form.get("parent_id",[""])[0],
+                        quote_post_id=form.get("quote_post_id",[""])[0],
+                        evidence_url=form.get("evidence_url",[""])[0],attachment=att,
+                        important=form.get("important",[""])[0]=="1")
+                    if is_json: return self._send(200,{"post_id":post,"balance":P.balance(db,session["id"])})
+                    return self._redirect(f"/research/{m.group(1)}?lang={lang}#post-{post}")
+                m=re.fullmatch(r"/posts/([^/]+)/edit",u.path)
+                if m:
+                    if not session: raise PermissionError("login required")
+                    self._check_csrf(session,form)
+                    P.edit_post(db,session["id"],m.group(1),form["body"][0])
+                    return self._redirect(f"/mypage?lang={lang}")
+                if u.path=="/notifications/read":
+                    if not session: raise PermissionError("login required")
+                    self._check_csrf(session,form); P.mark_notifications_read(db,session["id"])
+                    return self._redirect(f"/mypage?lang={lang}")
+                if u.path=="/admin/action":
+                    if os.environ.get("EXMOS_ADMIN_TOKEN") and \
+                       self.headers.get("Authorization")!=f"Bearer {os.environ['EXMOS_ADMIN_TOKEN']}":
+                        return self._send(401,{"error":"unauthorized"})
+                    action=form["action"][0]; prop=form["proposal_id"][0]
+                    if action=="extend": result={"discussion_ends_at":P.extend_discussion(db,prop)}
+                    elif action=="reopen": result={"discussion_ends_at":P.reopen_research(db,prop)}
+                    elif action=="hold": result={"hold":P.set_hold(db,prop,form.get("reason",["管理者判断により保留"])[0])}
+                    elif action=="start_review": result=P.start_review(db,prop,force=form.get("force",[""])[0]=="1")
+                    else: raise ValueError("unknown action")
+                    return self._send(200,result)
+                self._send(404,{"error":"not found"})
+            except PermissionError as e:
+                self._send(403,{"error":str(e)})
+            except Exception as e:
+                self._send(400,{"error":str(e)})
     return H
 
-if __name__ == "__main__":
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8767
-    P.init()
-    print(f"ExMOS participation (test) http://127.0.0.1:{port}")
-    HTTPServer(("127.0.0.1", port), make_handler(mh.DB_DEFAULT)).serve_forever()
+if __name__=="__main__":
+    port=int(sys.argv[1]) if len(sys.argv)>1 else 8767
+    P.init(); print(f"ExMOS research platform (test) http://127.0.0.1:{port}")
+    ThreadingHTTPServer(("127.0.0.1",port),make_handler(mh.DB_DEFAULT)).serve_forever()
