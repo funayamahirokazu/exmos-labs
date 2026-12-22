@@ -8,11 +8,12 @@
 
 ## 現在の実装上の注意
 - Memory HubのHTTPサーバは `127.0.0.1` のみにバインドする。外部公開する場合は、リバースプロキシ＋HTTPS＋認証を別途用意すること。
-- 任意で `EXMOS_API_TOKEN` 環境変数を設定すると、POST系APIに `Authorization: Bearer <token>` が必須になる。
+- POST系APIはfail-safe: `EXMOS_API_TOKEN` 設定時は `Authorization: Bearer <token>` が必須。未設定時は書き込みを拒否（503）し、ローカル開発で無認証書き込みが必要な場合のみ `EXMOS_ALLOW_UNAUTHENTICATED_LOCAL_API=1`（または `serve --allow-unauthenticated-local`）で明示的に許可する。
 - MCPサーバはstdio経由のローカル利用を前提とする。リモート公開時はOAuth等の認可を別途設計すること。
 
 ## バックアップ
-- 正本はSQLite（`memory_hub/exmos.db`）。`python3 memory_hub/memory_hub.py export <path>` でJSONLへ完全エクスポートできる。
+- 正本はSQLite（`memory_hub/exmos.db`、本番/検証はTurso）。完全バックアップは `python3 org/backup.py <dir>`（参加者・クレジット・投稿等を含む全テーブル＋スキーマ、件数照合と復元検証付き）。`memory_hub.py export` は記憶系5テーブルのみのエクスポートで、バックアップの代わりにはならない。
+- 参加者データ（メール・パスワードハッシュ等）を含むバックアップは平文で書かず、`EXMOS_BACKUP_PASSPHRASE` 未設定時は拒否する。セッション等の短命トークンの行はバックアップに含めない（復元後は再ログイン）。
 - バックアップはリポジトリ外の別媒体にも保管すること（二重化は改善計画に含む）。
 
 ## 脆弱性の報告

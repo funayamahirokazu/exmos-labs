@@ -68,7 +68,10 @@ def purchase_enabled():
     operation. It stays off unless EXMOS_PURCHASE_ENABLED=1 is set in the
     environment (developer/admin verification only; production payment
     still requires legal/security review and human approval)."""
-    return os.environ.get("EXMOS_PURCHASE_ENABLED") == "1"
+    # Two independent opt-ins: enabling purchase alone must never
+    # expose the free mock-checkout grant path.
+    return (os.environ.get("EXMOS_PURCHASE_ENABLED") == "1"
+            and os.environ.get("EXMOS_MOCK_CHECKOUT_ENABLED") == "1")
 
 def purchase_unavailable_notice(lang):
     """Prominent notice shown while purchase/payment is unavailable."""
@@ -604,18 +607,24 @@ def make_handler(db):
                     if q.get("format",[""])[0]=="json": return self._send(200,item)
                     self._send(200,thread_page(db,lang,session,csrf,item,q),"text/html")
                 elif u.path=="/ledger":
-                    ledger=[x for x in P.public_ledger(db) if x["status"] in ("accepted","rejected","hold")]
                     if not self._wants_html() and q.get("format",[""])[0]!="html":
                         return self._send(200,P.public_ledger(db))
+                    per_page=10
+                    try: page=max(1,int(q.get("page",["1"])[0]))
+                    except ValueError: page=1
+                    total=P.ledger_count(db)
+                    pages=max(1,(total+per_page-1)//per_page)
+                    page=min(page,pages)
+                    ledger=P.public_ledger(db,limit=per_page,
+                        offset=(page-1)*per_page,reviewed_only=True)
                     cards=[]
                     for x in ledger:
-                        item=P.get_research(db,x["id"])
                         cards.append(f"""<details class="card fold"><summary>{E(x['title'])}</summary>
 <div class=fold-body><span class=badge>{E(status_label(x['status'],lang))}</span>
 <p>{E(x['problem'] or x['body'])}</p>
 <p><strong>{t(lang,'議論の要約','Discussion summary')}:</strong> {E(' / '.join(p['body'][:120] for p in x['posts'][:3]))}</p>
 <p><strong>{t(lang,'重要な反証・証拠','Key refutations / evidence')}:</strong> {E(' / '.join(p['body'][:120] for p in x['important_posts'][:3]))}</p>
-<p><strong>{t(lang,'審査結果・理由','Review result / reason')}:</strong> {E(status_label(x['status'],lang))} {E(item.get('review_reason','') if item else '')}</p>
+<p><strong>{t(lang,'審査結果・理由','Review result / reason')}:</strong> {E(status_label(x['status'],lang))} {E(x.get('review_reason',''))}</p>
 <ul>{''.join('<li>AI '+E(r['reviewer'])+': '+E(r['verdict'])+' — '+E(r['rationale'][:300])+'</li>' for r in x['reviews'])}</ul>
 <p><strong>{t(lang,'投稿単位の貢献評価','Per-post contribution evaluations')}:</strong></p>
 {eval_html(x.get('contribution_evaluations',[]),lang) or '<p class=meta>-</p>'}
@@ -623,7 +632,11 @@ def make_handler(db):
 <a class=btn href="/research/{x['id']}?lang={lang}">{t(lang,'スレッドを開く','Open thread')}</a></div></details>""")
                     self._send(200,layout(lang,t(lang,"研究台帳","Research ledger"),
                         f"<h1>{t(lang,'研究台帳','Research ledger')}</h1><p>{t(lang,'採用されなかった研究も削除せず、将来の研究につながるよう保存・検索できます。','Research that was not accepted is kept and searchable for future work.')}</p>"
-                        +("".join(cards) or f"<div class=card>{t(lang,'審査完了した研究はまだありません。','No reviewed research yet.')}</div>"),session),"text/html")
+                        +("".join(cards) or f"<div class=card>{t(lang,'審査完了した研究はまだありません。','No reviewed research yet.')}</div>")
+                        +f"<p class=meta>{page} / {pages}</p>"
+                        +(f'<a class=btn alt href="/ledger?lang={lang}&page={page-1}">{t(lang,"前へ","Previous")}</a>' if page>1 else "")
+                        +(f'<a class=btn alt href="/ledger?lang={lang}&page={page+1}">{t(lang,"次へ","Next")}</a>' if page<pages else ""),
+                        session),"text/html")
                 elif u.path=="/ranking":
                     if not self._wants_html() and q.get("format",[""])[0]!="html":
                         return self._send(200,P.ranking(db))
@@ -683,12 +696,19 @@ def make_handler(db):
                     if not P.oauth_enabled(provider):
                         return self._send_error(503,f"{provider} login is not configured",lang,session)
                     # Logged-in users explicitly link the external account.
+                    binding=secrets.token_urlsafe(32)
                     url=P.begin_oauth(db,provider,
-                                      link_participant_id=session["id"] if session else "")
+                                      link_participant_id=session["id"] if session else "",
+                                      browser_binding=binding)
                     # Remember UI language across the provider round-trip
                     # so failure messages come back in the same language.
+                    # The binding cookie ties the callback to this
+                    # browser (login-CSRF defence).
+                    secure="; Secure" if os.environ.get("EXMOS_COOKIE_SECURE") else ""
                     return self._redirect(url,[("Set-Cookie",
-                        f"exmos_lang={lang}; SameSite=Lax; Path=/; Max-Age=600")])
+                        f"exmos_lang={lang}; SameSite=Lax; Path=/; Max-Age=600"),
+                        ("Set-Cookie",
+                        f"exmos_oauth_binding={binding}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600{secure}")])
                 elif u.path=="/register":
                     self._send(200,simple_form(lang,t(lang,"参加者登録","Register"),"/register",
                       [("name",t(lang,"名前","Name"),"text"),("email","Email","email"),
@@ -746,12 +766,17 @@ def make_handler(db):
                     self._send(200,layout(lang,t(lang,"マイページ","My page"),body,session),"text/html")
                 elif u.path.startswith("/uploads/"):
                     name=os.path.basename(unquote(u.path.split("/",2)[2]))
-                    path=os.path.join(upload_dir,name)
-                    if not os.path.isfile(path): return self._send_error(404,"not found",lang,session)
+                    stored=P.get_attachment(db,name)
+                    if stored is not None:
+                        data=stored["data"]
+                    else:
+                        path=os.path.join(upload_dir,name)
+                        if not os.path.isfile(path): return self._send_error(404,"not found",lang,session)
+                        data=open(path,"rb").read()
                     ext=os.path.splitext(name)[1].lower()
                     ctype={".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",
                            ".gif":"image/gif",".pdf":"application/pdf"}.get(ext,"text/plain")
-                    self._send(200,open(path,"rb").read(),ctype,
+                    self._send(200,data,ctype,
                                [("Content-Disposition",f'attachment; filename="{name}"'),
                                 ("Content-Security-Policy","default-src 'none'; sandbox"),
                                 ("X-Content-Type-Options","nosniff")])
@@ -768,9 +793,11 @@ def make_handler(db):
                     if not P.oauth_enabled(provider):
                         return self._send_error(503,f"{provider} login is not configured",lang,session)
                     try:
+                        _bind=self._cookies().get("exmos_oauth_binding")
                         pid=P.complete_oauth(db,provider,
                                              q.get("code",[""])[0],
-                                             q.get("state",[""])[0])
+                                             q.get("state",[""])[0],
+                                             browser_binding=_bind.value if _bind else None)
                     except Exception:
                         return self._redirect(f"/login?lang={lang}&error=oauth")
                     return self._redirect(f"/mypage?lang={lang}",
@@ -812,17 +839,25 @@ def make_handler(db):
             if not attachment or not attachment["size"]: return None
             # Extension/magic checks, executable & embedded-script
             # rejection, optional local ClamAV (EXMOS_CLAMAV=1).
-            ext=attachment_scan.validate_attachment(
-                attachment["name"],attachment["data"])
-            os.makedirs(upload_dir,exist_ok=True)
+            try:
+                ext=attachment_scan.validate_attachment(
+                    attachment["name"],attachment["data"])
+            except attachment_scan.AttachmentRejected as e:
+                raise ValueError(
+                    "添付ファイルを受け付けられませんでした（上限2MB、"
+                    "png/jpg/gif/pdf/txt/mdのみ）: "+str(e)+
+                    " / Attachment rejected (max 2MB; png/jpg/gif/pdf/txt/md only)")
             stored=secrets.token_hex(12)+ext
-            with open(os.path.join(upload_dir,stored),"wb") as f: f.write(attachment["data"])
+            # Body is stored in the DB with the post (same transaction),
+            # so redeploys cannot lose it and failures leave no orphans.
             return {"name":os.path.basename(attachment["name"]),"type":attachment["type"],
-                    "size":attachment["size"],"path":stored}
+                    "size":attachment["size"],"path":stored,
+                    "data":attachment["data"]}
         def _cookie_headers(self,token,csrf):
             secure="; Secure" if os.environ.get("EXMOS_COOKIE_SECURE") else ""
-            return [("Set-Cookie",f"exmos_session={token}; HttpOnly; SameSite=Lax; Path=/{secure}"),
-                    ("Set-Cookie",f"exmos_csrf={csrf}; SameSite=Lax; Path=/{secure}")]
+            max_age=14*24*3600
+            return [("Set-Cookie",f"exmos_session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age}{secure}"),
+                    ("Set-Cookie",f"exmos_csrf={csrf}; SameSite=Lax; Path=/; Max-Age={max_age}{secure}")]
         def _login_headers(self,pid):
             token,csrf=P.create_session(db,pid)
             return self._cookie_headers(token,csrf)
@@ -840,6 +875,12 @@ def make_handler(db):
             u=urlparse(self.path); session=None; token=""
             lang="ja"
             try:
+                if u.path=="/stripe/webhook":
+                    raw=self._read_body()
+                    import stripe_webhook as SW
+                    result=SW.handle_webhook_payload(
+                        db,raw,self.headers.get("Stripe-Signature",""))
+                    return self._send(200,result)
                 session,token=self._session()
                 raw=self._read_body(); form,attachment=self._parse_form(raw)
                 lang=form.get("lang",["ja"])[0]
@@ -990,11 +1031,8 @@ def make_handler(db):
                             evidence_url=form.get("evidence_url",[""])[0],attachment=att,
                             important=form.get("important",[""])[0]=="1")
                     except Exception:
-                        # Do not leave orphan attachment files behind
-                        # when post validation fails.
-                        if att:
-                            try: os.remove(os.path.join(upload_dir,att["path"]))
-                            except OSError: pass
+                        # Attachment body lives in the post transaction;
+                        # a failed post leaves nothing behind.
                         raise
                     if is_json: return self._send(200,{"post_id":post,"balance":P.balance(db,session["id"])})
                     return self._redirect(f"/research/{m.group(1)}?lang={lang}#post-{post}")

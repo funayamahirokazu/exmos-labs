@@ -7,7 +7,7 @@ Experience-memory store shared by humans and AI agents.
 - Links between memories, tasks for the CEO agent, human-approval queue
 - CLI + HTTP REST API + tiny web UI. No external dependencies.
 """
-import argparse, json, os, sqlite3, sys, threading, uuid
+import argparse, hmac, json, os, sqlite3, sys, threading, uuid
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -221,7 +221,18 @@ UI = """<!doctype html><meta charset=utf-8><title>ExMOS Memory Hub</title>
 <script>async function go(){let r=await fetch('/memories?q='+encodeURIComponent(q.value));
 out.textContent=JSON.stringify(await r.json(),null,2)} go()</script>"""
 
-def make_handler(db):
+def _unauthenticated_local_opt_in():
+    """Explicit local-development opt-in for unauthenticated writes.
+
+    Fail-safe default: without EXMOS_API_TOKEN, POST writes are refused
+    unless the operator deliberately sets
+    EXMOS_ALLOW_UNAUTHENTICATED_LOCAL_API=1 (or serve --allow-unauthenticated-local).
+    The server only binds 127.0.0.1, but a forgotten token must not
+    silently open writes to any local process / forwarded port.
+    """
+    return os.environ.get("EXMOS_ALLOW_UNAUTHENTICATED_LOCAL_API", "").strip().lower() in ("1", "true", "yes")
+
+def make_handler(db, allow_unauthenticated_local=False):
     class H(BaseHTTPRequestHandler):
         def _send(self, code, body, ctype="application/json"):
             data = body.encode() if isinstance(body, str) else json.dumps(body, ensure_ascii=False).encode()
@@ -242,8 +253,14 @@ def make_handler(db):
             u = urlparse(self.path)
             try:
                 token = os.environ.get("EXMOS_API_TOKEN")
-                if token and self.headers.get("Authorization") != f"Bearer {token}":
-                    return self._send(401, {"error": "unauthorized"})
+                if token:
+                    if not hmac.compare_digest(self.headers.get("Authorization") or "",
+                                               f"Bearer {token}"):
+                        return self._send(401, {"error": "unauthorized"})
+                elif not (allow_unauthenticated_local or _unauthenticated_local_opt_in()):
+                    return self._send(503, {"error": "writes disabled: set EXMOS_API_TOKEN, "
+                                            "or EXMOS_ALLOW_UNAUTHENTICATED_LOCAL_API=1 "
+                                            "for explicit local development only"})
                 length = int(self.headers.get("Content-Length", 0))
                 if length > 1_000_000:
                     return self._send(413, {"error": "request too large"})
@@ -263,10 +280,17 @@ def make_handler(db):
         def log_message(self, *a): pass
     return H
 
-def serve(db, port=8765):
+def serve(db, port=8765, allow_unauthenticated_local=False):
     init_db(db)
     print(f"ExMOS Memory Hub: http://127.0.0.1:{port}  (db={db})")
-    ThreadingHTTPServer(("127.0.0.1", port), make_handler(db)).serve_forever()
+    if os.environ.get("EXMOS_API_TOKEN"):
+        print("POST writes require Authorization: Bearer <EXMOS_API_TOKEN>")
+    elif allow_unauthenticated_local or _unauthenticated_local_opt_in():
+        print("WARNING: unauthenticated POST writes enabled by explicit local opt-in")
+    else:
+        print("POST writes disabled (fail-safe): set EXMOS_API_TOKEN to enable")
+    ThreadingHTTPServer(("127.0.0.1", port),
+                        make_handler(db, allow_unauthenticated_local)).serve_forever()
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="memory_hub")
@@ -287,6 +311,8 @@ def main(argv=None):
     d = sub.add_parser("approval-decide"); d.add_argument("id"); d.add_argument("decision", choices=["approve", "reject"])
     e = sub.add_parser("export"); e.add_argument("path")
     v = sub.add_parser("serve"); v.add_argument("--port", type=int, default=8765)
+    v.add_argument("--allow-unauthenticated-local", action="store_true",
+                   help="explicit local-dev opt-in: allow POST writes without EXMOS_API_TOKEN")
     args = p.parse_args(argv); db = args.db
     if args.cmd == "init": print(init_db(db))
     elif args.cmd == "add":
@@ -301,7 +327,7 @@ def main(argv=None):
     elif args.cmd == "approval-decide": print(decide_approval(db, args.id, args.decision == "approve"))
     elif args.cmd == "report": print(daily_report(db))
     elif args.cmd == "export": print(export_jsonl(db, args.path))
-    elif args.cmd == "serve": serve(db, args.port)
+    elif args.cmd == "serve": serve(db, args.port, args.allow_unauthenticated_local)
 
 if __name__ == "__main__":
     main()

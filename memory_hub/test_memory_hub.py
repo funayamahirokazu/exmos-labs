@@ -1,4 +1,6 @@
-import json, os, sys, tempfile, unittest
+import json, os, sys, tempfile, threading, unittest, urllib.request, urllib.error
+from http.server import ThreadingHTTPServer
+from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import memory_hub as mh
 
@@ -31,6 +33,45 @@ class TestMemoryHub(unittest.TestCase):
         out = os.path.join(tempfile.mkdtemp(), "e.jsonl")
         self.assertGreater(mh.export_jsonl(self.db, out), 0)
         json.loads(open(out, encoding="utf-8").readline())
+
+class TestHttpApiFailSafe(unittest.TestCase):
+    def setUp(self):
+        self.db = os.path.join(tempfile.mkdtemp(), "t.db"); mh.init_db(self.db)
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), mh.make_handler(self.db))
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+    def tearDown(self):
+        self.server.shutdown(); self.server.server_close()
+    def _post(self, headers=None):
+        req = urllib.request.Request(
+            self.base + "/memories",
+            data=json.dumps({"type": "knowledge", "title": "t", "body": "b"}).encode(),
+            headers={"Content-Type": "application/json", **(headers or {})}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+    def test_write_refused_without_token_or_opt_in(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("EXMOS_API_TOKEN", None)
+            os.environ.pop("EXMOS_ALLOW_UNAUTHENTICATED_LOCAL_API", None)
+            self.assertEqual(self._post(), 503)
+            self.assertEqual(mh.search_memories(self.db, "t"), [])
+    def test_explicit_local_opt_in_allows_write(self):
+        env = {"EXMOS_ALLOW_UNAUTHENTICATED_LOCAL_API": "1"}
+        with mock.patch.dict(os.environ, env, clear=False):
+            os.environ.pop("EXMOS_API_TOKEN", None)
+            self.assertEqual(self._post(), 201)
+    def test_token_required_and_accepted(self):
+        with mock.patch.dict(os.environ, {"EXMOS_API_TOKEN": "sekret"}, clear=False):
+            os.environ.pop("EXMOS_ALLOW_UNAUTHENTICATED_LOCAL_API", None)
+            self.assertEqual(self._post(), 401)
+            self.assertEqual(self._post({"Authorization": "Bearer wrong"}), 401)
+            self.assertEqual(self._post({"Authorization": "Bearer sekret"}), 201)
+    def test_reads_still_open_locally(self):
+        with urllib.request.urlopen(self.base + "/health", timeout=5) as r:
+            self.assertEqual(r.status, 200)
 
 if __name__ == "__main__":
     unittest.main()

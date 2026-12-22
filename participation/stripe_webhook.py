@@ -219,3 +219,21 @@ def handle_event(db, event):
     if etype in ("charge.dispute.created", "charge.dispute.closed"):
         return _handle_dispute(db, event)
     return {"handled": False, "reason": "ignored event type"}
+
+def handle_webhook_payload(db, payload: bytes, signature_header: str,
+                           secret=None):
+    """HTTP entry point. Signature verification is mandatory and
+    fail-closed: without STRIPE_WEBHOOK_SECRET, or with a bad/stale
+    signature, nothing is processed."""
+    secret = secret if secret is not None else os.environ.get(
+        "STRIPE_WEBHOOK_SECRET", "")
+    if not secret:
+        raise PermissionError("webhook secret not configured")
+    try:
+        valid = verify_signature(payload, signature_header or "", secret)
+    except Exception:
+        valid = False
+    if not valid:
+        raise PermissionError("invalid webhook signature")
+    event = json.loads(payload.decode("utf-8"))
+    return handle_event(db, event)
