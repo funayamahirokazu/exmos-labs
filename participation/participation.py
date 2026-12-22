@@ -91,6 +91,10 @@ def init(db=mh.DB_DEFAULT):
     CREATE TABLE IF NOT EXISTS password_resets(
       token_hash TEXT PRIMARY KEY, participant_id TEXT,
       expires_at TEXT, used_at TEXT DEFAULT '', created_at TEXT);
+    CREATE TABLE IF NOT EXISTS payment_events(
+      id TEXT PRIMARY KEY, event_type TEXT, payment_id TEXT DEFAULT '',
+      participant_id TEXT DEFAULT '', detail TEXT DEFAULT '',
+      created_at TEXT);
     """)
     # Additive migrations only; existing rows/data are preserved.
     cols={r[1] for r in con.execute("PRAGMA table_info(proposals)")}
@@ -118,6 +122,16 @@ def init(db=mh.DB_DEFAULT):
                 "ON credit_lots(source_type,source_id) WHERE source_type='contribution'")
     con.execute("CREATE INDEX IF NOT EXISTS idx_evals_post ON contribution_evaluations(post_id)")
     con.execute("CREATE INDEX IF NOT EXISTS idx_auth_attempts ON auth_attempts(kind,key_hash,created_at)")
+    paycols={r[1] for r in con.execute("PRAGMA table_info(payments)")}
+    for col,decl in [("payment_intent","TEXT DEFAULT ''"),
+                     ("charge_id","TEXT DEFAULT ''"),
+                     ("refunded_amount","INTEGER DEFAULT 0"),
+                     ("refund_revoked_credits","INTEGER DEFAULT 0")]:
+        if col not in paycols:
+            con.execute(f"ALTER TABLE payments ADD COLUMN {col} {decl}")
+    partcols={r[1] for r in con.execute("PRAGMA table_info(participants)")}
+    if "warning" not in partcols:
+        con.execute("ALTER TABLE participants ADD COLUMN warning TEXT DEFAULT ''")
     _sync_credit_lots(con)
     con.commit(); con.close()
 
@@ -302,7 +316,7 @@ def rate_limit_exceeded(db, kind, key, limit, window_seconds,
 def register(db, name, email, password, lang="ja"):
     init(db); con = mh.connect(db); pid = uid()
     try:
-        con.execute("INSERT INTO participants VALUES (?,?,?,?,?,?,?)",
+        con.execute("INSERT INTO participants(id,name,email,password_hash,lang,created_at,status) VALUES (?,?,?,?,?,?,?)",
                     (pid, name, email, hash_password(password), lang, now(), "active"))
         con.commit()
     except sqlite3.IntegrityError:
@@ -330,7 +344,7 @@ def checkout_test(db, pid, credits):
     Production payment stays disabled until legal/security review + approval."""
     if credits not in PRICES: raise ValueError("unknown credit pack")
     init(db); con = mh.connect(db); pay_id = uid()
-    con.execute("INSERT INTO payments VALUES (?,?,?,?,?,?,?)",
+    con.execute("INSERT INTO payments(id,participant_id,credits,amount_jpy,provider,status,created_at) VALUES (?,?,?,?,?,?,?)",
                 (pay_id, pid, credits, PRICES[credits], "stripe-test-mock", "paid_test", now()))
     expires = (datetime.now(timezone.utc) + timedelta(days=180)).isoformat()
     ledger_id=uid()
@@ -610,9 +624,10 @@ def delete_session(db, token):
 
 def participant(db, pid):
     init(db); con=mh.connect(db)
-    row=con.execute("SELECT id,name,email,lang FROM participants WHERE id=?",(pid,)).fetchone()
+    row=con.execute("SELECT id,name,email,lang,status,warning FROM participants WHERE id=?",(pid,)).fetchone()
     con.close()
     return None if not row else {"id":row[0],"name":row[1],"email":row[2],"lang":row[3],
+                                 "status":row[4],"warning":row[5] or "",
                                  "balance":balance(db,pid)}
 
 def _research_dict(con,r):
@@ -1362,7 +1377,7 @@ def complete_oauth(db, provider, code, state, transport=None):
                 email = (f"{provider}-{identity['provider_user_id']}"
                          "@oauth.exmos.invalid")
             con.execute(
-                "INSERT INTO participants VALUES (?,?,?,?,?,?,?)",
+                "INSERT INTO participants(id,name,email,password_hash,lang,created_at,status) VALUES (?,?,?,?,?,?,?)",
                 (pid, identity["name"], email,
                  hash_password(secrets.token_urlsafe(32)),
                  "ja", now(), "active"))

@@ -65,7 +65,7 @@ class TestPasswordAndLoginLimit(unittest.TestCase):
 
     def test_legacy_hash_migrates_on_login(self):
         pid = P.uid(); con = mh.connect(self.db)
-        con.execute("INSERT INTO participants VALUES (?,?,?,?,?,?,?)",
+        con.execute("INSERT INTO participants(id,name,email,password_hash,lang,created_at,status) VALUES (?,?,?,?,?,?,?)",
                     (pid, "Legacy", "legacy@example.com", P._hash("oldpw"),
                      "ja", P.now(), "active"))
         con.commit(); con.close()

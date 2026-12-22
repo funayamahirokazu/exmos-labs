@@ -1,10 +1,20 @@
 #!/usr/bin/env python3
-"""Stripe webhook handler: grant credits on checkout.session.completed.
-Idempotent by payment id. Signature verification follows Stripe's scheme
+"""Stripe webhook handler.
+
+- checkout.session.completed: grant credits (idempotent by session id).
+- charge.refunded: revoke the unused portion of the purchased lot in
+  proportion to the refunded amount. Used credits are never clawed back
+  into a negative balance; any shortfall is recorded for the admin.
+- charge.dispute.created / .closed: flag the participant with a warning
+  and record an admin notification. No automatic suspension; the
+  decision is left to a human.
+
+Idempotent by Stripe event id (payment_events table) and by cumulative
+refunded amount. Signature verification follows Stripe's scheme
 (HMAC-SHA256 over "<timestamp>.<payload>") using STRIPE_WEBHOOK_SECRET.
 Test mode only until legal/security review and human approval.
 """
-import hashlib, hmac, json, os, sys, time
+import hashlib, hmac, json, math, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import participation as P
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "memory_hub"))
@@ -20,9 +30,40 @@ def verify_signature(payload: bytes, header: str, secret: str, tolerance=300):
     expected = hmac.new(secret.encode(), f"{ts}.".encode() + payload, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, sig)
 
-def handle_event(db, event):
-    if event.get("type") != "checkout.session.completed":
-        return {"handled": False, "reason": "ignored event type"}
+def _record_event(con, event, payment_id="", participant_id="", detail=""):
+    """Insert the event id; return False if it was already processed."""
+    cur = con.execute(
+        "INSERT OR IGNORE INTO payment_events VALUES (?,?,?,?,?,?)",
+        (event.get("id") or P.uid(), event.get("type", ""), payment_id,
+         participant_id, detail, P.now()))
+    return cur.rowcount > 0
+
+def _find_payment(con, obj):
+    """Locate the payment row for a charge/dispute object."""
+    pi = obj.get("payment_intent") or ""
+    charge_id = obj.get("charge") or obj.get("id") or ""
+    row = None
+    if pi:
+        row = con.execute("SELECT id,participant_id,credits,amount_jpy,status,"
+                          "refunded_amount,refund_revoked_credits FROM payments "
+                          "WHERE payment_intent=?", (pi,)).fetchone()
+    if not row and charge_id:
+        row = con.execute("SELECT id,participant_id,credits,amount_jpy,status,"
+                          "refunded_amount,refund_revoked_credits FROM payments "
+                          "WHERE charge_id=?", (charge_id,)).fetchone()
+    if not row:
+        sid = (obj.get("metadata") or {}).get("checkout_session_id")
+        if sid:
+            row = con.execute("SELECT id,participant_id,credits,amount_jpy,status,"
+                              "refunded_amount,refund_revoked_credits FROM payments "
+                              "WHERE id=?", (sid,)).fetchone()
+    return row
+
+def _admin_record(con, pid, kind, message):
+    con.execute("INSERT INTO notifications VALUES (?,?,?,?,?,0,?)",
+                (P.uid(), pid, "", kind, message, P.now()))
+
+def _handle_checkout(db, event):
     session = event["data"]["object"]
     if session.get("payment_status") != "paid":
         return {"handled": False, "reason": "not paid"}
@@ -31,17 +72,150 @@ def handle_event(db, event):
     if not pid or not credits:
         return {"handled": False, "reason": "missing participant or unknown amount"}
     P.init(db); con = mh.connect(db)
-    existing = con.execute("SELECT id FROM payments WHERE id=?", (session["id"],)).fetchone()
-    if existing:
-        con.close(); return {"handled": True, "duplicate": True}
-    con.execute("INSERT INTO payments VALUES (?,?,?,?,?,?,?)",
-                (session["id"], pid, credits, session["amount_total"], "stripe", "paid", P.now()))
-    from datetime import datetime, timezone, timedelta
-    expires = (datetime.now(timezone.utc) + timedelta(days=180)).isoformat()
-    ledger_id=P.uid()
-    con.execute("INSERT INTO credit_ledger VALUES (?,?,?,?,?,?)",
-                (ledger_id, pid, credits, f"stripe:{session['id']}", expires, P.now()))
-    P._insert_lot(con,pid,"purchase",credits,expires,"purchase",session["id"],ledger_id)
-    con.commit(); con.close()
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        existing = con.execute("SELECT id FROM payments WHERE id=?", (session["id"],)).fetchone()
+        if existing:
+            con.commit(); return {"handled": True, "duplicate": True}
+        con.execute("INSERT INTO payments(id,participant_id,credits,amount_jpy,"
+                    "provider,status,created_at,payment_intent) VALUES (?,?,?,?,?,?,?,?)",
+                    (session["id"], pid, credits, session["amount_total"], "stripe",
+                     "paid", P.now(), session.get("payment_intent") or ""))
+        from datetime import datetime, timezone, timedelta
+        expires = (datetime.now(timezone.utc) + timedelta(days=180)).isoformat()
+        ledger_id = P.uid()
+        con.execute("INSERT INTO credit_ledger VALUES (?,?,?,?,?,?)",
+                    (ledger_id, pid, credits, f"stripe:{session['id']}", expires, P.now()))
+        P._insert_lot(con, pid, "purchase", credits, expires, "purchase",
+                      session["id"], ledger_id)
+        _record_event(con, event, session["id"], pid, f"granted {credits} credits")
+        con.commit()
+    except Exception:
+        con.rollback(); raise
+    finally:
+        con.close()
     return {"handled": True, "participant_id": pid, "credits": credits,
             "balance": P.balance(db, pid)}
+
+def _handle_refund(db, event):
+    charge = event["data"]["object"]
+    P.init(db); con = mh.connect(db)
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        row = _find_payment(con, charge)
+        if not row:
+            _record_event(con, event, "", "", "refund for unknown payment")
+            con.commit()
+            return {"handled": False, "reason": "unknown payment"}
+        pay_id, pid, credits, amount_jpy, status, prev_refunded, prev_revoked = row
+        if not _record_event(con, event, pay_id, pid, "charge.refunded"):
+            con.commit(); return {"handled": True, "duplicate": True}
+        refunded_total = charge.get("amount_refunded") or 0
+        charge_amount = charge.get("amount") or amount_jpy or 0
+        if refunded_total <= (prev_refunded or 0):
+            con.commit()
+            return {"handled": True, "duplicate": True,
+                    "reason": "refund amount already processed"}
+        # Credits to revoke in total, proportional to the refunded share.
+        if charge_amount > 0:
+            target = int(math.floor(credits * refunded_total / charge_amount))
+            if refunded_total >= charge_amount:
+                target = credits
+        else:
+            target = credits
+        to_revoke = max(0, target - (prev_revoked or 0))
+        lot = con.execute("SELECT id,amount,revoked_amount FROM credit_lots "
+                          "WHERE source_type='purchase' AND source_id=?",
+                          (pay_id,)).fetchone()
+        revoked_now = 0
+        shortfall = 0
+        if lot and to_revoke > 0:
+            lot_id, lot_amount, lot_revoked = lot
+            remaining = P._lot_remaining(con, lot_id, lot_amount, lot_revoked)
+            revoked_now = min(to_revoke, remaining)
+            shortfall = to_revoke - revoked_now
+            if revoked_now > 0:
+                ledger_id = P.uid()
+                con.execute("INSERT INTO credit_ledger VALUES (?,?,?,?,?,?)",
+                            (ledger_id, pid, -revoked_now,
+                             f"refund:{pay_id}", "", P.now()))
+                con.execute("INSERT INTO credit_allocations VALUES (?,?,?,?,?,?,?,?)",
+                            (P.uid(), lot_id, pid, "", revoked_now, "revoke",
+                             ledger_id, P.now()))
+                con.execute("UPDATE credit_lots SET revoke_reason=? WHERE id=?",
+                            (f"Stripe refund {charge.get('id','')}", lot_id))
+        elif to_revoke > 0:
+            shortfall = to_revoke
+        new_status = "refunded" if refunded_total >= charge_amount and charge_amount else "partially_refunded"
+        con.execute("UPDATE payments SET status=?, refunded_amount=?, "
+                    "refund_revoked_credits=?, charge_id=? WHERE id=?",
+                    (new_status, refunded_total, (prev_revoked or 0) + revoked_now,
+                     charge.get("id") or "", pay_id))
+        if shortfall > 0:
+            _admin_record(con, pid, "admin_refund_shortfall",
+                          f"返金に伴う取消し不足: payment={pay_id} "
+                          f"取消し対象{to_revoke}クレジット中{shortfall}クレジットは"
+                          f"使用済み等のため取り消せず、残高はマイナスにしていません。"
+                          f"管理者の判断が必要です。")
+        else:
+            _admin_record(con, pid, "admin_refund",
+                          f"返金処理: payment={pay_id} 返金額累計{refunded_total}円、"
+                          f"未使用クレジット{revoked_now}件を取り消しました。")
+        con.commit()
+    except Exception:
+        con.rollback(); raise
+    finally:
+        con.close()
+    return {"handled": True, "participant_id": pid, "payment_id": pay_id,
+            "revoked": revoked_now, "shortfall": shortfall,
+            "balance": P.balance(db, pid)}
+
+def _handle_dispute(db, event):
+    dispute = event["data"]["object"]
+    created = event.get("type") == "charge.dispute.created"
+    P.init(db); con = mh.connect(db)
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        row = _find_payment(con, dispute)
+        if not row:
+            _record_event(con, event, "", "", "dispute for unknown payment")
+            con.commit()
+            return {"handled": False, "reason": "unknown payment"}
+        pay_id, pid = row[0], row[1]
+        if not _record_event(con, event, pay_id, pid,
+                             f"{event.get('type')} status={dispute.get('status','')}"):
+            con.commit(); return {"handled": True, "duplicate": True}
+        if created:
+            con.execute("UPDATE participants SET warning=? WHERE id=?",
+                        (f"chargeback dispute {dispute.get('id','')} "
+                         f"({dispute.get('reason','')}) at {P.now()}", pid))
+            con.execute("UPDATE payments SET status='disputed' WHERE id=?", (pay_id,))
+            _admin_record(con, pid, "admin_dispute",
+                          f"チャージバック発生: payment={pay_id} "
+                          f"理由={dispute.get('reason','')}。"
+                          f"警告フラグを設定しました。自動の利用停止は行っておらず、"
+                          f"対応は管理者の判断が必要です。")
+        else:
+            outcome = dispute.get("status", "")
+            con.execute("UPDATE payments SET status=? WHERE id=?",
+                        (f"dispute_{outcome}" if outcome else "dispute_closed", pay_id))
+            _admin_record(con, pid, "admin_dispute_closed",
+                          f"チャージバック終了: payment={pay_id} 結果={outcome}。"
+                          f"警告フラグの解除要否は管理者が判断してください。")
+        con.commit()
+    except Exception:
+        con.rollback(); raise
+    finally:
+        con.close()
+    return {"handled": True, "participant_id": pid, "payment_id": pay_id,
+            "dispute": "created" if created else "closed"}
+
+def handle_event(db, event):
+    etype = event.get("type")
+    if etype == "checkout.session.completed":
+        return _handle_checkout(db, event)
+    if etype == "charge.refunded":
+        return _handle_refund(db, event)
+    if etype in ("charge.dispute.created", "charge.dispute.closed"):
+        return _handle_dispute(db, event)
+    return {"handled": False, "reason": "ignored event type"}

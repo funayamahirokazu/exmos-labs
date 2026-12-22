@@ -13,6 +13,7 @@ from urllib.parse import urlparse, parse_qs, quote, unquote
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "memory_hub"))
 import participation as P
+import attachment_scan
 import memory_hub as mh
 
 E = lambda x: html.escape(str(x or ""), quote=True)
@@ -540,7 +541,9 @@ def make_handler(db):
                     ctype={".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",
                            ".gif":"image/gif",".pdf":"application/pdf"}.get(ext,"text/plain")
                     self._send(200,open(path,"rb").read(),ctype,
-                               [("Content-Disposition",f'inline; filename="{name}"')])
+                               [("Content-Disposition",f'attachment; filename="{name}"'),
+                                ("Content-Security-Policy","default-src 'none'; sandbox"),
+                                ("X-Content-Type-Options","nosniff")])
                 elif u.path in ("/auth/google/callback","/auth/github/callback"):
                     provider=u.path.split("/")[2]
                     if not P.oauth_enabled(provider):
@@ -588,22 +591,10 @@ def make_handler(db):
             return parse_qs(raw.decode("utf-8","replace")),None
         def _save_attachment(self,attachment):
             if not attachment or not attachment["size"]: return None
-            if attachment["size"]>2_000_000: raise ValueError("attachment too large (2MB max)")
-            ext=os.path.splitext(attachment["name"])[1].lower()
-            if ext not in (".png",".jpg",".jpeg",".gif",".pdf",".txt",".md"):
-                raise ValueError("attachment type not allowed")
-            data=attachment["data"]
-            magic={".png":(b"\x89PNG\r\n\x1a\n",),".jpg":(b"\xff\xd8\xff",),
-                   ".jpeg":(b"\xff\xd8\xff",),".gif":(b"GIF87a",b"GIF89a"),
-                   ".pdf":(b"%PDF-",)}
-            if ext in magic and not any(data.startswith(m) for m in magic[ext]):
-                raise ValueError("attachment content does not match its type")
-            if ext in (".txt",".md"):
-                try: data.decode("utf-8")
-                except UnicodeDecodeError:
-                    raise ValueError("text attachment must be UTF-8")
-                if b"\x00" in data:
-                    raise ValueError("text attachment must not contain NUL")
+            # Extension/magic checks, executable & embedded-script
+            # rejection, optional local ClamAV (EXMOS_CLAMAV=1).
+            ext=attachment_scan.validate_attachment(
+                attachment["name"],attachment["data"])
             os.makedirs(upload_dir,exist_ok=True)
             stored=secrets.token_hex(12)+ext
             with open(os.path.join(upload_dir,stored),"wb") as f: f.write(attachment["data"])
