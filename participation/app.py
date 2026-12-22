@@ -139,6 +139,11 @@ def post_html(post,lang,session,csrf,evals=None):
         evidence=f'<p>🔗 <a href="{E(post["evidence_url"])}" rel="noopener noreferrer">{E(post["evidence_url"])}</a></p>'
     if post["attachment_path"]:
         evidence+=f'<p>📎 <a href="/uploads/{E(post["attachment_path"])}">{E(post["attachment_name"])}</a> ({post["attachment_size"]} bytes)</p>'
+    provenance=""
+    if post.get("ai_model") or post.get("ai_conditions") or post.get("verification_status"):
+        provenance=(f"<p class=meta>{t(lang,'AI来歴','AI provenance')}: "
+          f"{E(post.get('ai_model',''))} / {E(post.get('ai_conditions',''))}"
+          f" / {t(lang,'検証','Verification')}: {E(post.get('verification_status',''))}</p>")
     edits="".join(f'<li>{E(e["created_at"][:16])}: {E(e["old_body"])} → {E(e["new_body"])}</li>' for e in post["edits"])
     edit_form=""
     if session and session["id"]==post["participant_id"]:
@@ -149,9 +154,9 @@ def post_html(post,lang,session,csrf,evals=None):
     return f"""<article class="card post {'important' if post['important'] or post['category'] in ('refutation','evidence') else ''}"
 style="border-left-color:{color}" id="post-{post['id']}">
 <p><span class=badge>{icon} {E(label)}</span> <strong>{E(post['author'])}</strong>
-<span class=badge>{'AI' if post['author_type']=='ai' else t(lang,'人間','Human')}</span>
+<span class=badge>{'AI' if post['author_type']=='ai' else (t(lang,'初期投稿','Initial post') if post['author_type']=='system' else t(lang,'人間','Human'))}</span>
 <span class=meta>{E(post['created_at'][:16].replace('T',' '))}</span></p>
-<p>{E(post['body']).replace(chr(10),'<br>')}</p>{evidence}
+<p>{E(post['body']).replace(chr(10),'<br>')}</p>{evidence}{provenance}
 <p class=meta>{('↩ '+t(lang,'返信先','Reply to')+f' <a href="#post-{E(post["parent_id"])}">{E(post["parent_id"])}</a>') if post['parent_id'] else ''}
 {('❝ '+t(lang,'引用','Quote')+f' <a href="#post-{E(post["quote_post_id"])}">{E(post["quote_post_id"])}</a>') if post['quote_post_id'] else ''}
 · <a href="?lang={lang}&parent={post['id']}&quote={post['id']}#post-form">{t(lang,'引用して返信','Quote & reply')}</a></p>
@@ -742,5 +747,11 @@ if __name__=="__main__":
     host=os.environ.get("EXMOS_HOST","127.0.0.1")
     db=os.environ.get("EXMOS_DB",mh.DB_DEFAULT)
     if os.path.dirname(db): os.makedirs(os.path.dirname(db),exist_ok=True)
-    P.init(db); print(f"ExMOS research platform (test) http://{host}:{port}")
+    P.init(db)
+    if os.environ.get("EXMOS_SEED_RESEARCH","1")!="0":
+        import seed as seed_mod
+        seeded=seed_mod.seed_initial_research(db)
+        print(f"initial research threads: {len(seeded['thread_ids'])}"
+              f" (created {len(seeded['threads_created'])})")
+    print(f"ExMOS research platform (test) http://{host}:{port}")
     ThreadingHTTPServer((host,port),make_handler(db)).serve_forever()

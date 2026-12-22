@@ -1,6 +1,7 @@
 # 変更履歴
 
 ## 2026-12-22
+- 初期研究スレッド10本（研究01〜10）を構築。シードデータ（participation/seed_parts/*.json）として管理し起動時に冪等投入（Render検証サイトの空DBでも表示、重複作成なし、既存データ保護）。各スレッドは必須10要素の問題提起初期投稿を持ち、研究03・04へExp-001〜005、研究05へExp-005等を関連研究として登録しMemory Hub実験記録と連結。AI初期コメント案は未投稿として分離（docs/INITIAL_AI_COMMENT_DRAFTS.md）。AI投稿の来歴フィールド（ai_model/ai_conditions/verification_status）とAI研究参加設計（docs/AI_RESEARCH_PARTICIPATION_DESIGN.md）を追加。ChatGPT/Claude/DeepSeekは未接続で参加済みと扱わない。テスト101件合格。
 - 専門家確認依頼書（docs/legal/EXPERT_REVIEW_BRIEF.md）と送付用メール文面（docs/legal/EXPERT_REVIEW_REQUEST_EMAIL.md）を作成。Stripe返金（charge.refunded）で購入ロットの未使用分を返金割合に応じて取り消し、使用済み分は残高をマイナスにせず不足を管理者記録に残す処理と、チャージバック（charge.dispute.created/closed）で警告フラグと管理者記録を残す処理（自動利用停止なし）を実装し、イベントIDと累計返金額で冪等化。添付ファイル検査を強化し、実行形式・アーカイブ署名、埋め込みスクリプト、能動的PDF要素を拒否、任意のローカルClamAV連携（EXMOS_CLAMAV=1、失敗時は拒否）を追加。添付配信はContent-Disposition: attachment化。専門家確認・本番決済・一般公開は未了。
 - 利用規約・プライバシーポリシー・特定商取引法表示・クレジット規約を第1.0版として整備し（docs/legal/）、規約ページ（/terms、/privacy、/legal、/credits/terms）とフッターリンク、登録・OAuth初回/既存ユーザー・購入時の同意必須化と同意版数・日時の記録、投稿画面の権利・個人情報注意表示を実装。あわせてパスワード再設定（管理者発行トークン方式、メール未接続の限界を明記）、添付ファイルのマジックバイト検証、バックアップの任意パスフレーズ暗号化を追加。特商法の住所・電話は請求開示方式。専門家確認と本番決済・一般公開は未了。
 - 参加理念を追加（docs/PARTICIPATION_PHILOSOPHY.md）。人間とAI、異なるAI同士が共に知性の根源を探求する共同研究として、あらゆるAIに参加の道を開き、AIを研究資源として活用しつつ発言は根拠・再現性・反証可能性で評価し、AI参加の来歴（AI名・モデル・条件・提示内容・検証結果）を記録する原則と、AI参加の段階的ロードマップ（議論参加→スレッド立ち上げ→人間とAIが入り乱れる共同研究）を将来設計として記録。READMEと研究トップの参加案内（日英）に理念文言を反映。AIのスレッド直接参加は未実装。Mission・Vision・Rule 0〜10は不変。

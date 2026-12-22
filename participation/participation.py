@@ -129,6 +129,10 @@ def init(db=mh.DB_DEFAULT):
                      ("refund_revoked_credits","INTEGER DEFAULT 0")]:
         if col not in paycols:
             con.execute(f"ALTER TABLE payments ADD COLUMN {col} {decl}")
+    postcols={r[1] for r in con.execute("PRAGMA table_info(discussion_posts)")}
+    for col in ("ai_model","ai_conditions","verification_status"):
+        if col not in postcols:
+            con.execute(f"ALTER TABLE discussion_posts ADD COLUMN {col} TEXT DEFAULT ''")
     partcols={r[1] for r in con.execute("PRAGMA table_info(participants)")}
     if "warning" not in partcols:
         con.execute("ALTER TABLE participants ADD COLUMN warning TEXT DEFAULT ''")
@@ -685,7 +689,8 @@ def list_posts(db, prop_id, con=None):
     rows=con.execute("""SELECT d.id,d.proposal_id,d.participant_id,d.author_type,
       COALESCE(p.name,d.author_label,''),d.category,d.body,d.parent_id,d.quote_post_id,
       d.evidence_url,d.attachment_name,d.attachment_type,d.attachment_size,
-      d.attachment_path,d.important,d.created_at,d.updated_at
+      d.attachment_path,d.important,d.created_at,d.updated_at,
+      COALESCE(d.ai_model,''),COALESCE(d.ai_conditions,''),COALESCE(d.verification_status,'')
       FROM discussion_posts d LEFT JOIN participants p ON p.id=d.participant_id
       WHERE d.proposal_id=? ORDER BY d.created_at,d.id""",(prop_id,)).fetchall()
     posts=[]
@@ -699,13 +704,20 @@ def list_posts(db, prop_id, con=None):
           "parent_id":r[7] or "","quote_post_id":r[8] or "","evidence_url":r[9] or "",
           "attachment_name":r[10] or "","attachment_type":r[11] or "",
           "attachment_size":r[12] or 0,"attachment_path":r[13] or "",
-          "important":bool(r[14]),"created_at":r[15],"updated_at":r[16],"edits":edits})
+          "important":bool(r[14]),"created_at":r[15],"updated_at":r[16],
+          "ai_model":r[17],"ai_conditions":r[18],"verification_status":r[19],
+          "edits":edits})
     if own: con.close()
     return posts
 
 def add_post(db, pid, prop_id, category, body, parent_id="", quote_post_id="",
-             evidence_url="", attachment=None, important=False):
-    """Discussion post. Requires balance>=1 but never consumes credit."""
+             evidence_url="", attachment=None, important=False,
+             author_type="human", author_label="", ai_model="",
+             ai_conditions="", verification_status=""):
+    """Discussion post. Requires balance>=1 but never consumes credit.
+    AI posts must record model name and run conditions (provenance);
+    they are evaluated by evidence/reproducibility/falsifiability,
+    never trusted unconditionally."""
     if category not in POST_CATEGORIES: raise ValueError("unknown category")
     body=(body or "").strip()
     if not body: raise ValueError("body required")
@@ -732,11 +744,13 @@ def add_post(db, pid, prop_id, category, body, parent_id="", quote_post_id="",
         att=attachment or {}; post_id=uid(); ts=now()
         con.execute("""INSERT INTO discussion_posts(id,proposal_id,participant_id,author_type,
           author_label,category,body,parent_id,quote_post_id,evidence_url,attachment_name,
-          attachment_type,attachment_size,attachment_path,important,created_at,updated_at)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-          (post_id,prop_id,pid,"human","",category,body,parent_id or "",quote_post_id or "",
-           evidence_url or "",att.get("name",""),att.get("type",""),att.get("size",0),
-           att.get("path",""),int(bool(important)),ts,ts))
+          attachment_type,attachment_size,attachment_path,important,created_at,updated_at,
+          ai_model,ai_conditions,verification_status)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+          (post_id,prop_id,pid,author_type,author_label,category,body,parent_id or "",
+           quote_post_id or "",evidence_url or "",att.get("name",""),att.get("type",""),
+           att.get("size",0),att.get("path",""),int(bool(important)),ts,ts,
+           ai_model or "",ai_conditions or "",verification_status or ""))
         con.execute("UPDATE proposals SET updated_at=? WHERE id=?",(ts,prop_id))
         con.commit()
     except Exception:
