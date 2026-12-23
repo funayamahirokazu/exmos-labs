@@ -910,6 +910,31 @@ def make_handler(db):
                     result=SW.handle_webhook_payload(
                         db,raw,self.headers.get("Stripe-Signature",""))
                     return self._send(200,result)
+                if u.path=="/admin/backup-export":
+                    # Encrypted full-DB backup for the operator, so the
+                    # weekly backup does not depend on holding a current
+                    # Turso token locally (tokens get invalidated on
+                    # rotation). Admin token required; the backup is
+                    # encrypted server-side with the caller-supplied
+                    # passphrase and never returned in plaintext.
+                    if not self._admin_gate(): return
+                    self._read_body()
+                    passphrase=self.headers.get("X-Backup-Passphrase","")
+                    if len(passphrase)<16:
+                        return self._send(400,{"error":
+                            "X-Backup-Passphrase header (16+ chars) required"})
+                    sys.path.insert(0,os.path.join(
+                        os.path.dirname(os.path.abspath(__file__)),"..","org"))
+                    import gzip as _gzip
+                    import backup as _bk
+                    data,_meta=_bk.build_backup(db)
+                    blob=_bk.encrypt_bytes(
+                        _gzip.compress(data,compresslevel=9,mtime=0),
+                        passphrase)
+                    return self._send(200,blob,"application/octet-stream",
+                        [("Cache-Control","no-store"),
+                         ("Content-Disposition",
+                          'attachment; filename="exmos_backup.jsonl.gz.enc"')])
                 session,token=self._session()
                 raw=self._read_body(); form,attachment=self._parse_form(raw)
                 lang=form.get("lang",["ja"])[0]

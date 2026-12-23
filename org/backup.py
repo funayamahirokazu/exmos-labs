@@ -275,6 +275,55 @@ def backup(backup_dir, db=None):
             "counts": meta["counts"], "encrypted": encrypted,
             "excluded_ephemeral_rows": meta["excluded_ephemeral_rows"]}
 
+def fetch_remote_backup(base_url, backup_dir, admin_token=None,
+                        passphrase=None):
+    """Fetch an encrypted backup from the running site's admin endpoint.
+
+    Preferred over direct Turso access for the weekly backup: it does
+    not depend on a locally held Turso token staying valid across
+    rotations. The site encrypts with our passphrase before sending,
+    so participant data never travels or lands in plaintext. The
+    downloaded file is verified (parse + counts) and restore-checked
+    into a throwaway DB before success is reported.
+    """
+    import urllib.request
+    admin_token = admin_token or os.environ.get("EXMOS_ADMIN_TOKEN", "")
+    passphrase = passphrase or os.environ.get("EXMOS_BACKUP_PASSPHRASE", "")
+    if not admin_token:
+        raise ValueError("EXMOS_ADMIN_TOKEN is required")
+    if len(passphrase) < 16:
+        raise ValueError("EXMOS_BACKUP_PASSPHRASE (16+ chars) is required")
+    req = urllib.request.Request(
+        base_url.rstrip("/") + "/admin/backup-export", data=b"",
+        method="POST",
+        headers={"Authorization": "Bearer " + admin_token,
+                 "X-Backup-Passphrase": passphrase})
+    with urllib.request.urlopen(req, timeout=300) as resp:
+        blob = resp.read()
+    if not blob.startswith(_MAGIC):
+        raise ValueError("remote backup is not in encrypted ExMOS format")
+    os.makedirs(backup_dir, exist_ok=True)
+    stamp = mh.now()[:10]
+    path = os.path.join(backup_dir, f"exmos_backup_{stamp}.jsonl.gz.enc")
+    _write_private(path, blob)
+    checked = verify_backup(path, passphrase)
+    with tempfile.TemporaryDirectory() as td:
+        restored = restore_backup(path, os.path.join(td, "restore.db"),
+                                  passphrase)
+    assert restored["counts"] == checked["meta"]["counts"]
+    return {"path": path, "rows": checked["rows"],
+            "file_bytes": os.path.getsize(path),
+            "counts": checked["meta"]["counts"], "encrypted": True,
+            "excluded_ephemeral_rows":
+                checked["meta"].get("excluded_ephemeral_rows", {})}
+
+
 if __name__ == "__main__":
-    print(json.dumps(backup(sys.argv[1] if len(sys.argv) > 1 else "backups"),
-                     ensure_ascii=False))
+    if len(sys.argv) > 1 and sys.argv[1] == "--remote":
+        # python3 org/backup.py --remote <base_url> <backup_dir>
+        print(json.dumps(fetch_remote_backup(
+            sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "backups"),
+            ensure_ascii=False))
+    else:
+        print(json.dumps(backup(sys.argv[1] if len(sys.argv) > 1 else "backups"),
+                         ensure_ascii=False))
