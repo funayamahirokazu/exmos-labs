@@ -22,6 +22,25 @@ SEED_PARTICIPANT_NAME = "ExMOS Labs（初期研究）"
 # Initial threads stay in discussion; they are not auto-reviewed/completed.
 DISCUSSION_ENDS_AT = "2027-12-22T00:00:00+00:00"
 SEED_CREATED_AT = "2026-12-22T16:38:00+09:00"
+# Research-05 originally described Exp-006 as not yet conducted; it was
+# conducted on 2026-12-23. Existing DBs keep the old wording because
+# seeding never overwrites, so apply a one-time, history-preserving
+# correction: the old initial-post body is kept in post_edits and a
+# correction post records what changed and why.
+EXP006_CORRECTION_POST_ID = "seed-post-research-05-exp006-correction"
+EXP006_OLD_MARKERS = ("Exp-006は未実施", "実施済みではありません")
+EXP006_CORRECTION_BODY = (
+    "【訂正・更新】Exp-006は2026年12月23日に実施済みです。\n\n"
+    "このスレッドの冒頭と初期投稿には当初「Exp-006は未実施であり、"
+    "今後の課題候補として扱います」「今後の課題（Exp-006候補）であり、"
+    "実施済みではありません」と記載していましたが、Exp-006は"
+    "2026年12月23日未明に実施され、結果を関連研究Exp-006として"
+    "登録済みです。外部検証器＋修正0.905、決定的パーサ修正0.792、"
+    "基礎回答のみ0.625で、修正が改悪を上回りました"
+    "（同一モデル同士・合成課題のみ）。\n\n"
+    "冒頭と初期投稿の文言は実施済みであることが分かる形に修正しました。"
+    "修正前の初期投稿本文は編集履歴に残しています。"
+)
 
 
 def load_seed_data(seed_dir=SEED_DIR):
@@ -112,6 +131,49 @@ def seed_initial_research(db, seed_dir=SEED_DIR):
                      "", "", 0, "", 1 if category == "evidence" else 0,
                      SEED_CREATED_AT, SEED_CREATED_AT))
                 created_posts.append(post_id)
+        # One-time Exp-006 wording correction for pre-existing DBs.
+        t05 = next((t for t in threads if t["key"] == "research-05"), None)
+        if t05 is not None:
+            row = con.execute(
+                "SELECT verification_request,body FROM proposals"
+                " WHERE id='seed-research-05'").fetchone()
+            post_row = con.execute(
+                "SELECT body FROM discussion_posts"
+                " WHERE id='seed-post-research-05-00-initial'").fetchone()
+            old_texts = [row[0] or "", row[1] or ""] if row else []
+            if post_row:
+                old_texts.append(post_row[0] or "")
+            if any(marker in text for text in old_texts
+                   for marker in EXP006_OLD_MARKERS):
+                ts = P.now()
+                if post_row and any(m in (post_row[0] or "")
+                                    for m in EXP006_OLD_MARKERS):
+                    con.execute(
+                        "INSERT INTO post_edits VALUES (?,?,?,?,?,?)",
+                        (P.uid(), "seed-post-research-05-00-initial",
+                         SEED_PARTICIPANT_ID, post_row[0],
+                         t05["initial_post"], ts))
+                    con.execute(
+                        "UPDATE discussion_posts SET body=?,updated_at=?"
+                        " WHERE id='seed-post-research-05-00-initial'",
+                        (t05["initial_post"], ts))
+                con.execute(
+                    "UPDATE proposals SET verification_request=?,body=?,"
+                    "updated_at=? WHERE id='seed-research-05'",
+                    (t05["verification_request"], t05["initial_post"], ts))
+                if EXP006_CORRECTION_POST_ID not in existing_posts:
+                    con.execute(
+                        """INSERT INTO discussion_posts(id,proposal_id,participant_id,
+                          author_type,author_label,category,body,parent_id,quote_post_id,
+                          evidence_url,attachment_name,attachment_type,attachment_size,
+                          attachment_path,important,created_at,updated_at)
+                          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        (EXP006_CORRECTION_POST_ID, "seed-research-05",
+                         SEED_PARTICIPANT_ID, "system",
+                         "ExMOS Labs（初期投稿）", "evidence",
+                         EXP006_CORRECTION_BODY, "", "", "", "", "", 0, "",
+                         1, ts, ts))
+                    created_posts.append(EXP006_CORRECTION_POST_ID)
         con.commit()
     except Exception:
         con.rollback()

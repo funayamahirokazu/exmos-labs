@@ -53,7 +53,38 @@ class SeedResearchTest(unittest.TestCase):
         item5 = P.get_research(self.db, "seed-research-05")
         bodies5 = "\n".join(p["body"] for p in item5["posts"])
         self.assertIn("Exp-005", bodies5)
-        self.assertIn("Exp-006", bodies5)  # future task, not done
+        self.assertIn("Exp-006", bodies5)  # conducted 2026-12-23
+        self.assertIn("2026年12月23日にExp-006として実施済み", bodies5)
+        self.assertNotIn("Exp-006は未実施", bodies5)
+        self.assertNotIn("Exp-006は未実施", item5["verification_request"])
+
+    def test_exp006_wording_correction_preserves_history(self):
+        seed_mod.seed_initial_research(self.db)
+        # Simulate a pre-existing DB with the old wording.
+        con = sqlite3.connect(self.db)
+        con.execute("UPDATE proposals SET verification_request=?,body=?"
+                    " WHERE id='seed-research-05'",
+                    ("Exp-006は未実施であり、今後の課題候補として扱います。",
+                     "旧本文：実施済みではありません。"))
+        con.execute("UPDATE discussion_posts SET body=?"
+                    " WHERE id='seed-post-research-05-00-initial'",
+                    ("旧初期投稿：実施済みではありません。",))
+        con.commit(); con.close()
+        seed_mod.seed_initial_research(self.db)
+        item5 = P.get_research(self.db, "seed-research-05")
+        self.assertIn("実施済み", item5["verification_request"])
+        self.assertNotIn("Exp-006は未実施", item5["verification_request"])
+        bodies5 = "\n".join(p["body"] for p in item5["posts"])
+        self.assertIn("【訂正・更新】Exp-006は2026年12月23日に実施済み", bodies5)
+        con = sqlite3.connect(self.db)
+        edits = con.execute("SELECT old_body FROM post_edits"
+                            " WHERE post_id='seed-post-research-05-00-initial'").fetchall()
+        self.assertEqual(len(edits), 1)
+        self.assertIn("旧初期投稿", edits[0][0])  # history kept
+        con.close()
+        # Idempotent: a second run adds nothing.
+        again = seed_mod.seed_initial_research(self.db)
+        self.assertEqual(again["posts_created"], [])
 
     def test_ai_comment_drafts_are_not_posted(self):
         seed_mod.seed_initial_research(self.db)
