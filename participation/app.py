@@ -92,7 +92,9 @@ def purchase_unavailable_notice(lang):
             f'</p>')
 
 def test_operation_notice(lang):
-    """Free limited test operation terms shown on top / credits pages."""
+    """Free limited test operation terms shown on top / credits pages.
+    Hidden once real Stripe purchase is enabled (2026-12-25 approval)."""
+    if real_purchase_enabled(): return ""
     return (f'<section class="card warn"><h2>{t(lang,"無料の限定テスト運用について","About the free limited test operation")}</h2><ul>'
       f'<li>{t(lang,"現在は無料の限定テスト運用です。本番決済は実施しておらず、テスト期間中は費用が発生しません。","This is currently a free limited test operation. Production payment is not in effect and no fees are charged during the test period.")}</li>'
       f'<li>{t(lang,"対象は18歳以上、日本国内の利用者です。","Participation is for users aged 18 or older in Japan.")}</li>'
@@ -123,7 +125,7 @@ def layout(lang,title,body,session=None):
 <a href="?lang={other}">{'English' if other=='en' else '日本語'}</a></header>
 <main>{body}<p class="meta">Mission: {t(lang,"現理を見出し、体験を共有し、未来へ継なぐ。","Discover principles, share experience, pass them to the future.")}<br>
 Vision: {t(lang,"知性を発見し、知性を理解し、知性を育て、未来へ継承する。","Discover, understand, nurture, and pass on intelligence.")}</p>
-<p class="meta">{t(lang,"テスト環境のため、決済と一般公開は利用できません。","Test environment: payment and public launch are not available.")}</p>
+{"" if real_purchase_enabled() else f'<p class="meta">{t(lang,"テスト環境のため、決済と一般公開は利用できません。","Test environment: payment and public launch are not available.")}</p>'}
 <footer><p class="meta"><a href="/terms?lang={lang}">{t(lang,"利用規約","Terms")}</a> ·
 <a href="/privacy?lang={lang}">{t(lang,"プライバシーポリシー","Privacy")}</a> ·
 <a href="/legal?lang={lang}">{t(lang,"特定商取引法に基づく表示","Legal notice")}</a> ·
@@ -434,6 +436,12 @@ def legal_page(lang, key, session):
             md = f.read()
     except OSError:
         md = f"# {ja}\n\n文書を読み込めませんでした。"
+    if real_purchase_enabled():
+        # Live purchase (approved 2026-12-25): the test-environment note
+        # would be false and the expert-review memo is internal only.
+        md = "\n".join(line for line in md.splitlines()
+                       if not line.startswith("※ 現在はテスト環境")
+                       and not line.startswith("※ 専門家最終確認事項"))
     summary = ""
     if lang == "en":
         summary = (f"<section class='card warn'><h2>English summary</h2>"
@@ -470,8 +478,8 @@ def purchase_confirm_page(lang,session,csrf,credits):
 <table>
 <tr><th>{t(lang,'購入数量','Quantity')}</th><td>{credits} credit{'s' if credits!=1 else ''}</td></tr>
 <tr><th>{t(lang,'価格（税込総額）','Price (total, tax included)')}</th><td>¥{price:,}</td></tr>
-<tr><th>{t(lang,'支払方法・支払時期','Payment method / timing')}</th><td>{t(lang,'クレジットカード等（決済事業者を通じて処理）。購入手続きの完了時にお支払いが確定します（テスト環境では実際の課金は行われません）','Credit card etc. via a payment provider; payment is finalized when the purchase procedure completes (no real charge in the test environment)')}</td></tr>
-<tr><th>{t(lang,'クレジット発行時期','Issuance')}</th><td>{t(lang,'決済完了後ただちにクレジットを発行します（テスト環境では確定後ただちに発行）','Credits are issued immediately after payment completes (in the test environment, immediately upon confirmation)')}</td></tr>
+<tr><th>{t(lang,'支払方法・支払時期','Payment method / timing')}</th><td>{t(lang,'クレジットカード等（決済事業者を通じて処理）。購入手続きの完了時にお支払いが確定します','Credit card etc. via a payment provider; payment is finalized when the purchase procedure completes')}</td></tr>
+<tr><th>{t(lang,'クレジット発行時期','Issuance')}</th><td>{t(lang,'決済完了後ただちにクレジットを発行します','Credits are issued immediately after payment completes')}</td></tr>
 <tr><th>{t(lang,'有効期限','Validity')}</th><td>{t(lang,'発行日から160日間。期限を過ぎたクレジットは失効し、延長・復活・再発行は行いません','160 days from the date of issuance; credits expire after that date and are not extended, revived, or reissued')}</td></tr>
 <tr><th>{t(lang,'返金条件','Refund')}</th><td>{t(lang,'利用者都合による返金は原則受け付けません。二重決済・誤請求・決済処理の不具合・運営者責任によるサービス提供不能・法令上必要な場合は個別に対応します','Refunds for user convenience are in principle not accepted. Duplicate charges, billing errors, payment-processing faults, operator-caused inability to provide the service, and cases required by law are handled individually')}</td></tr>
 <tr><th>{t(lang,'利用範囲','Scope of use')}</th><td>{t(lang,'ExMOS Labsの本サービス内でのみ利用できます。譲渡・換金はできません','Usable only within this ExMOS Labs service; non-transferable and not redeemable for cash')}</td></tr>
@@ -708,7 +716,7 @@ def make_handler(db):
 <li>{t(lang,'議論で新規研究に値する投稿が採択されると1クレジットが付与され、次の研究の立ち上げに使えます（自動作成はされません）','A post adopted as new-research-worthy grants 1 credit for starting your next research item (no automatic creation)')}</li>
 <li>{t(lang,'有効な反証・信頼できる証拠は各1〜3ポイント（クレジットとは別管理）','Valid refutations and reliable evidence earn 1-3 points each, managed separately from credits')}</li>
 <li>{t(lang,'購入額・保有数で発言力・審査・採用確率は変わりません','Purchase amount and balance never affect voice, review, or acceptance')}</li></ul>
-<p class="card warn">{t(lang,'テスト環境のため、決済と一般公開は利用できません。実際の課金は行われません。','Test environment: payment and public launch are not available. No real charge.')}</p>{form}</section>"""
+{'' if real_purchase_enabled() else f"<p class=\"card warn\">{t(lang,'テスト環境のため、決済と一般公開は利用できません。実際の課金は行われません。','Test environment: payment and public launch are not available. No real charge.')}</p>"}{form}</section>"""
                     self._send(200,layout(lang,"Credits",body,session),"text/html")
                 elif u.path=="/login":
                     buttons=""
