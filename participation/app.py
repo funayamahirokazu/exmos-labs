@@ -73,9 +73,18 @@ def purchase_enabled():
     return (os.environ.get("EXMOS_PURCHASE_ENABLED") == "1"
             and os.environ.get("EXMOS_MOCK_CHECKOUT_ENABLED") == "1")
 
+def real_purchase_enabled():
+    """Real Stripe Checkout: separate opt-in + full config, fail-closed.
+    Never true while the free mock checkout flag is set."""
+    import stripe_checkout as SC
+    return SC.real_purchase_enabled()
+
+def purchase_available():
+    return purchase_enabled() or real_purchase_enabled()
+
 def purchase_unavailable_notice(lang):
     """Prominent notice shown while purchase/payment is unavailable."""
-    if purchase_enabled(): return ""
+    if purchase_available(): return ""
     return (f'<p class="card warn" role="alert"><strong>'
             f'{t(lang,"【現在、クレジットの購入・決済はご利用いただけません】","【Credit purchase and payment are not available yet】")}'
             f'</strong><br>'
@@ -453,10 +462,11 @@ def purchase_confirm_page(lang,session,csrf,credits):
     timing, expiry, refund terms, and test-environment notice are shown
     explicitly; consent checkbox is required to proceed."""
     price=P.PRICES[credits]
-    disabled="" if purchase_enabled() else " disabled"
+    disabled="" if purchase_available() else " disabled"
+    real=real_purchase_enabled()
     body=f"""<section class=card><h1>{t(lang,'購入内容の最終確認','Confirm your purchase')}</h1>
 {purchase_unavailable_notice(lang)}
-<p class="card warn">{t(lang,'テスト環境のため、決済と一般公開は利用できません。実際の課金は行われません。','Test environment: payment and public launch are not available. No real charge will be made.')}</p>
+{'' if real else f"<p class=\"card warn\">{t(lang,'テスト環境のため、決済と一般公開は利用できません。実際の課金は行われません。','Test environment: payment and public launch are not available. No real charge will be made.')}</p>"}
 <table>
 <tr><th>{t(lang,'購入数量','Quantity')}</th><td>{credits} credit{'s' if credits!=1 else ''}</td></tr>
 <tr><th>{t(lang,'価格（税込総額）','Price (total, tax included)')}</th><td>¥{price:,}</td></tr>
@@ -468,10 +478,10 @@ def purchase_confirm_page(lang,session,csrf,credits):
 </table>
 <p class=small><a href="/legal?lang={lang}">{t(lang,'特定商取引法に基づく表示','Legal notice')}</a> ·
 <a href="/credits/terms?lang={lang}">{t(lang,'クレジット規約','Credit Terms')}</a></p>
-<form method=post action="/checkout-test"><input type=hidden name=csrf value="{E(csrf)}">
+<form method=post action="{'/checkout-stripe' if real else '/checkout-test'}"><input type=hidden name=csrf value="{E(csrf)}">
 <input type=hidden name=lang value={lang}><input type=hidden name=credits value={credits}>
 {consent_checkbox(lang,"agree_purchase")}
-<button class=btn{disabled}>{t(lang,'上記に同意してテスト購入を確定する','Agree and confirm test purchase') if purchase_enabled() else t(lang,'現在は購入できません','Purchase unavailable')}</button></form>
+<button class=btn{disabled}>{t(lang,'上記に同意して購入を確定する（Stripeへ移動）','Agree and pay via Stripe') if real else t(lang,'上記に同意してテスト購入を確定する','Agree and confirm test purchase') if purchase_enabled() else t(lang,'現在は購入できません','Purchase unavailable')}</button></form>
 <p><a href="/credits?lang={lang}">← {t(lang,'購入数量の選択に戻る','Back to pack selection')}</a></p></section>"""
     return layout(lang,t(lang,"購入内容の最終確認","Confirm purchase"),body,session)
 
@@ -677,7 +687,7 @@ def make_handler(db):
                       f"<div class=card><table><tr><th>#</th><th>{t(lang,'参加者','Participant')}</th><th>{t(lang,'ポイント合計','Total points')}</th><th>{t(lang,'新制度','New system')}</th><th>{t(lang,'旧制度','Legacy')}</th><th>{t(lang,'採用','Accepted')}</th></tr>{rows}</table></div>",session),"text/html")
                 elif u.path=="/credits":
                     form=""
-                    disabled="" if purchase_enabled() else " disabled"
+                    disabled="" if purchase_available() else " disabled"
                     if session:
                         form=f"""<form method=post action="/credits/confirm"><input type=hidden name=csrf value="{E(csrf)}">
 <input type=hidden name=lang value={lang}><label>{t(lang,'購入数量','Pack')}<select name=credits{disabled}>
@@ -685,7 +695,7 @@ def make_handler(db):
 <p class=small>{t(lang,'価格は税込、有効期限は発行日から160日間、利用者都合による返金は原則受け付けません（二重決済・誤請求等の例外は個別対応）。譲渡・売買・貸与・換金はできず、利用はExMOS内の研究スレッド新規作成のみです。次の画面で購入内容を最終確認してから確定します。','Tax included; valid 160 days from issuance; refunds for user convenience are in principle not accepted (exceptions such as duplicate charges are handled individually). Non-transferable, not redeemable, usable only to start research threads within ExMOS. You will confirm the details on the next screen before completing the purchase.')}
  <a href="/legal?lang={lang}">{t(lang,'特定商取引法に基づく表示','Legal notice')}</a> ·
  <a href="/credits/terms?lang={lang}">{t(lang,'クレジット規約','Credit Terms')}</a></p>
-<button class=btn{disabled}>{t(lang,'購入内容を確認する','Review purchase') if purchase_enabled() else t(lang,'現在は購入できません','Purchase unavailable')}</button></form>"""
+<button class=btn{disabled}>{t(lang,'購入内容を確認する','Review purchase') if purchase_available() else t(lang,'現在は購入できません','Purchase unavailable')}</button></form>"""
                     else:
                         form=f'<a class=btn href="/register?lang={lang}">{t(lang,"登録して参加する","Register to join")}</a>'
                     body=f"""<section class=card><h1>{t(lang,'クレジット購入','Credits')}</h1>
@@ -1020,8 +1030,9 @@ def make_handler(db):
                     P.delete_session(db,token)
                     return self._redirect(f"/?lang={lang}",
                                           self._clear_cookie_headers())
-                if u.path in ("/credits/confirm","/checkout-test") \
-                        and not purchase_enabled():
+                if u.path in ("/credits/confirm","/checkout-test",
+                              "/checkout-stripe") \
+                        and not purchase_available():
                     return self._send_error(503,
                         "クレジットの購入・決済はまだご利用いただけません"
                         "（無料の限定テスト運用中です） / Credit purchase "
@@ -1037,6 +1048,22 @@ def make_handler(db):
                     return self._send(200,purchase_confirm_page(
                         lang,session,form.get("csrf",[""])[0],credits),
                         "text/html")
+                if u.path=="/checkout-stripe":
+                    if not real_purchase_enabled():
+                        return self._send_error(503,
+                            "実決済は有効化されていません / Real payment "
+                            "is not enabled.",lang,session)
+                    pid=self._require_self(session,form)
+                    if form.get("agree_purchase",[""])[0]!="1":
+                        raise ValueError("consent to credit terms is required")
+                    credits=int(form["credits"][0])
+                    if credits not in P.PRICES:
+                        raise ValueError("unknown credit pack")
+                    P.record_consent(db,pid,["terms","privacy","credits"],
+                                     context="purchase")
+                    import stripe_checkout as SC
+                    url=SC.create_checkout_session(pid,credits)
+                    return self._redirect(url)
                 if u.path=="/checkout-test":
                     pid=self._require_self(session,form)
                     if form.get("agree_purchase",[""])[0]!="1":

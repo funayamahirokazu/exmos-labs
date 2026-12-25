@@ -67,10 +67,18 @@ def _handle_checkout(db, event):
     session = event["data"]["object"]
     if session.get("payment_status") != "paid":
         return {"handled": False, "reason": "not paid"}
-    pid = (session.get("metadata") or {}).get("participant_id")
+    metadata = session.get("metadata") or {}
+    pid = metadata.get("participant_id") or session.get("client_reference_id")
     credits = PRICE_TO_CREDITS.get(session.get("amount_total"))
     if not pid or not credits:
         return {"handled": False, "reason": "missing participant or unknown amount"}
+    if session.get("currency") not in (None, "jpy"):
+        return {"handled": False, "reason": "unexpected currency"}
+    declared = metadata.get("credits")
+    if declared not in (None, "", str(credits)):
+        return {"handled": False, "reason": "credits metadata mismatch"}
+    if not P.participant(db, pid):
+        return {"handled": False, "reason": "unknown participant"}
     P.init(db); con = mh.connect(db)
     try:
         con.execute("BEGIN IMMEDIATE")
