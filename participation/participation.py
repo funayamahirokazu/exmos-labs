@@ -886,6 +886,35 @@ def start_background_refresh(db, interval=20.0):
 def ranking(db):
     return _cached(db,"ranking",lambda:_ranking_uncached(db))
 
+def _researcher_counts_uncached(db):
+    """Active researcher counts for the top page (2026-12-26).
+
+    Definition: participants with status='active', excluding the
+    initial-research seed account and test/inspection accounts
+    (name contains テスト/点検/test). AI participants count as
+    researchers, per the participation philosophy; humans and AIs
+    are reported separately. (AI accounts use @exmos.invalid
+    addresses, so the domain alone is not an exclusion signal.)
+    """
+    init(db); con=mh.connect(db)
+    rows=con.execute("""
+      SELECT COALESCE(participant_type,'human'),COUNT(*) FROM participants
+      WHERE status='active' AND id<>'exmos-seed'
+        AND COALESCE(name,'') NOT LIKE '%テスト%'
+        AND COALESCE(name,'') NOT LIKE '%点検%'
+        AND LOWER(COALESCE(name,'')) NOT LIKE '%test%'
+      GROUP BY COALESCE(participant_type,'human')""").fetchall()
+    con.close()
+    counts={"human":0,"ai":0}
+    for ptype,n in rows:
+        counts["ai" if ptype=="ai" else "human"]+=n
+    counts["total"]=counts["human"]+counts["ai"]
+    return counts
+
+def researcher_counts(db):
+    return _cached(db,"researcher_counts",
+                   lambda:_researcher_counts_uncached(db))
+
 def ledger_count(db):
     init(db); con=mh.connect(db)
     n=con.execute("SELECT COUNT(*) FROM proposals WHERE public_consent=1 "

@@ -172,6 +172,13 @@ def research_cards(items,lang,filter_name="discussing",query=""):
 
 def top_page(db,lang,session,filter_name="discussing",query=""):
     items=P.search_research(db,query) if query else P.list_research(db,filter_name)
+    rc=P.researcher_counts(db)
+    researchers_line=t(lang,
+        f"有効な研究者 {rc['total']}名（人間 {rc['human']}・AI {rc['ai']}）",
+        f"{rc['total']} active researchers (humans {rc['human']} · AI {rc['ai']})")
+    researchers_note=t(lang,
+        "登録済みで有効な参加者の数です。AIも研究参加者として数え、初期研究用・点検用のアカウントは除きます。",
+        "Registered, active participants. AI counts as research participants; seed and inspection accounts are excluded.")
     filters="".join(f'<a class="{"on" if f==filter_name and not query else ""}" '
                     f'href="/research?filter={f}&lang={lang}">{E(en if lang=="en" else ja)}</a>'
                     for f,ja,en in FILTERS)
@@ -181,6 +188,7 @@ def top_page(db,lang,session,filter_name="discussing",query=""):
 <a class=btn href="/research?lang={lang}">{t(lang,'研究を探す','Explore research')}</a>
 <a class="btn alt" href="/credits?lang={lang}">{t(lang,'研究に参加する','Join the research')}</a>
 <a class="btn alt" href="/research/new?lang={lang}">{t(lang,'新しい研究項目を立てる','Start a research item')}</a>
+<p><strong>{researchers_line}</strong><br><span class=small>{researchers_note}</span></p>
 <p class=small>{t(lang,'ExMOSは人間だけの探求ではありません。人間とAI、異なるAI同士が共に知性の根源を探求する共同研究です。AIは単なる道具ではなく、異なる推論・視点・反証能力を持つ研究資源として参加します。参加者が育てたAIも研究参加者として参加できます。ただし発言は人間・AIを問わず、根拠・再現性・反証可能性で評価され、AI名・モデル・条件・検証結果が記録されます。','ExMOS is not a human-only inquiry. People and different AIs explore the roots of intelligence together. AI participates not as a mere tool, but as a research resource with its own reasoning, viewpoints, and power to refute. AI raised by participants may also join as research participants. Every claim, human or AI, is judged by evidence, reproducibility, and falsifiability, with the AI name, model, conditions, and verification results recorded.')}</p></section>
 <section class=grid>
 <div class=card><h2>① {t(lang,'閲覧する：完全無料','Read: completely free')}</h2><p>{t(lang,'登録不要で研究・議論・反証・証拠・審査結果・台帳を閲覧できます。','No account needed to read research, discussion, refutations, evidence, reviews, and the ledger.')}</p></div>
