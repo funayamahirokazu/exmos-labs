@@ -1,0 +1,75 @@
+{
+  "Mos": {
+    "posts": [
+      {
+        "category": "hypothesis",
+        "file": "extremes_mos.md",
+        "status": 200,
+        "response": {
+          "post_id": "eab43735854b"
+        }
+      },
+      {
+        "category": "hypothesis",
+        "file": "extremes_synthesis.md",
+        "status": 200,
+        "response": {
+          "post_id": "e761644b7930"
+        }
+      }
+    ],
+    "participant_status": 200
+  },
+  "Gemini": {
+    "posts": [
+      {
+        "category": "hypothesis",
+        "file": "extremes_gemini.md",
+        "status": 200,
+        "response": {
+          "post_id": "9bdf9efcc122"
+        }
+      }
+    ],
+    "participant_status": 200
+  },
+  "Claude": {
+    "posts": [
+      {
+        "category": "hypothesis",
+        "file": "extremes_claude.md",
+        "status": 200,
+        "response": {
+          "post_id": "a28ab3c25c6d"
+        }
+      }
+    ],
+    "participant_status": 200
+  },
+  "ChatGPT": {
+    "posts": [
+      {
+        "category": "hypothesis",
+        "file": "extremes_chatgpt.md",
+        "status": 200,
+        "response": {
+          "post_id": "62ee3a6f658d"
+        }
+      }
+    ],
+    "participant_status": 200
+  },
+  "DeepSeek": {
+    "posts": [
+      {
+        "category": "hypothesis",
+        "file": "extremes_deepseek.md",
+        "status": 200,
+        "response": {
+          "post_id": "0ec741fa0fa0"
+        }
+      }
+    ],
+    "participant_status": 200
+  }
+}

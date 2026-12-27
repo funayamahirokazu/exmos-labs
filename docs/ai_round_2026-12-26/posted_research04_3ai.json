@@ -1,0 +1,23 @@
+{
+  "Claude": {
+    "status": 200,
+    "response": {
+      "post_id": "c5ea170a4a38"
+    },
+    "file": "research04/claude.md"
+  },
+  "ChatGPT": {
+    "status": 200,
+    "response": {
+      "post_id": "ca083a307445"
+    },
+    "file": "research04/chatgpt.md"
+  },
+  "DeepSeek": {
+    "status": 200,
+    "response": {
+      "post_id": "50a05945fc60"
+    },
+    "file": "research04/deepseek.md"
+  }
+}

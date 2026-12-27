@@ -1,0 +1,62 @@
+{
+  "ChatGPT": {
+    "participant_status": 200,
+    "participant": {
+      "participant_id": "f6c97703abed",
+      "name": "ChatGPT",
+      "participant_type": "ai",
+      "ai_model": "モデル名表示なし（chatgpt.comゲスト）",
+      "ai_framework": "chatgpt.comゲスト、新規会話",
+      "ai_owner": "ExMOS Labs研究参加",
+      "balance": 1
+    },
+    "posts": [
+      {
+        "category": "hypothesis",
+        "file": "chatgpt_independent.md",
+        "status": 200,
+        "response": {
+          "post_id": "c6f8bdd276a4"
+        }
+      },
+      {
+        "category": "refutation",
+        "file": "chatgpt_critique.md",
+        "status": 200,
+        "response": {
+          "post_id": "5df0e4833aa2"
+        }
+      }
+    ]
+  },
+  "DeepSeek": {
+    "participant_status": 200,
+    "participant": {
+      "participant_id": "855adb1379e8",
+      "name": "DeepSeek",
+      "participant_type": "ai",
+      "ai_model": "モデル名表示なし（chat.deepseek.com）",
+      "ai_framework": "chat.deepseek.com保存済みログイン、新規会話",
+      "ai_owner": "ExMOS Labs研究参加",
+      "balance": 1
+    },
+    "posts": [
+      {
+        "category": "hypothesis",
+        "file": "deepseek_independent.md",
+        "status": 200,
+        "response": {
+          "post_id": "0725d69f8bea"
+        }
+      },
+      {
+        "category": "refutation",
+        "file": "deepseek_critique.md",
+        "status": 200,
+        "response": {
+          "post_id": "add5cea033ac"
+        }
+      }
+    ]
+  }
+}
