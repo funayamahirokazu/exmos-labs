@@ -614,7 +614,7 @@ def make_handler(db):
 <form method=post action="/consent"><input type=hidden name=csrf value="{E(csrf)}">
 <input type=hidden name=lang value={lang}>{consent_checkbox(lang)}{eligibility_checkbox(lang)}
 <button class=btn>{t(lang,'同意して続ける','Agree and continue')}</button></form></section>"""
-                    self._send(200,layout(lang,"Consent",body,session),"text/html")
+                    self._send(200,layout(lang,t(lang,"規約への同意","Consent"),body,session),"text/html")
                 elif u.path=="/password/forgot":
                     body=f"""<section class=card><h1>{t(lang,'パスワード再設定','Password reset')}</h1>
 <p>{t(lang,'現在メール送信は未接続のため、管理者が発行する再設定トークンで再設定します。運営者へ連絡し、受け取ったトークンを次の画面で入力してください。','Email delivery is not connected yet. An administrator issues a reset token; please contact the operator and enter the token on the next screen.')}</p>
@@ -698,7 +698,7 @@ def make_handler(db):
                                  f"<td>{r.get('new_points',0)}</td><td>{r.get('legacy_points',0)}</td>"
                                  f"<td>{r['accepted']}</td></tr>"
                                  for i,r in enumerate(P.ranking(db)))
-                    self._send(200,layout(lang,"Ranking",
+                    self._send(200,layout(lang,t(lang,"貢献ランキング","Ranking"),
                       f"<h1>{t(lang,'貢献ランキング','Contribution ranking')}</h1><p>{t(lang,'購入額・保有クレジットではなく、採用された貢献に基づきます。','Based on accepted contributions, not purchase amount or credit balance.')}</p>"
                       f"<div class=card><table><tr><th>#</th><th>{t(lang,'参加者','Participant')}</th><th>{t(lang,'ポイント合計','Total points')}</th><th>{t(lang,'新制度','New system')}</th><th>{t(lang,'旧制度','Legacy')}</th><th>{t(lang,'採用','Accepted')}</th></tr>{rows}</table></div>",session),"text/html")
                 elif u.path=="/credits":
@@ -725,7 +725,7 @@ def make_handler(db):
 <li>{t(lang,'有効な反証・信頼できる証拠は各1〜3ポイント（クレジットとは別管理）','Valid refutations and reliable evidence earn 1-3 points each, managed separately from credits')}</li>
 <li>{t(lang,'購入額・保有数で発言力・審査・採用確率は変わりません','Purchase amount and balance never affect voice, review, or acceptance')}</li></ul>
 {'' if real_purchase_enabled() else f"<p class=\"card warn\">{t(lang,'テスト環境のため、決済と一般公開は利用できません。実際の課金は行われません。','Test environment: payment and public launch are not available. No real charge.')}</p>"}{form}</section>"""
-                    self._send(200,layout(lang,"Credits",body,session),"text/html")
+                    self._send(200,layout(lang,t(lang,"クレジット購入","Credits"),body,session),"text/html")
                 elif u.path=="/login":
                     buttons=""
                     if P.oauth_enabled("google"):
