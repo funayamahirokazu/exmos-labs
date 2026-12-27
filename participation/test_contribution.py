@@ -29,6 +29,10 @@ class TestContribution(unittest.TestCase):
         self.assertEqual(len(adopted), 1)
         self.assertTrue(adopted[0]["credit_granted"])
         self.assertEqual(P.balance(self.db, self.pid), 2)
+        # The 1 credit is for starting the new research; no contribution
+        # points at post-adoption time (2026-12-27 decision).
+        poster = [r for r in P.ranking(self.db) if r["name"] == "議論者"][0]
+        self.assertEqual(poster["points"], 0)
         # Adoption is an evaluation only: no thread auto-created.
         self.assertEqual(len(P.list_research(self.db, "all")), before)
         # Re-review must not grant twice.
@@ -76,9 +80,13 @@ class TestContribution(unittest.TestCase):
         rank = [r for r in P.ranking(self.db) if r["name"] == "議論者"][0]
         self.assertEqual(rank["new_points"], rank["points"])
         self.assertEqual(rank["legacy_points"], 0)
-        # No legacy 10-point award for the thread owner.
+        # History: no legacy 10-point award for the thread owner
+        # (retired 2026-12-22). 2026-12-27 decision: the adopted
+        # research item awards its creator 10 new-system points.
         owner = [r for r in P.ranking(self.db) if r["name"] == "提案者"][0]
-        self.assertEqual(owner["points"], 0)
+        self.assertEqual(owner["legacy_points"], 0)
+        self.assertEqual(owner["new_points"], 10)
+        self.assertEqual(owner["points"], 10)
         # Points do not convert to credits.
         self.assertEqual(P.balance(self.db, self.pid), 1)
         ledger = P.public_ledger(self.db)
@@ -108,6 +116,54 @@ class TestContribution(unittest.TestCase):
                          (0, "不正確認のため取消し"))
         with self.assertRaises(ValueError):
             P.revoke_credit_lot(self.db, grant["lot_id"], "再取消し")
+
+    def test_adopted_research_creator_points_idempotent(self):
+        # 2026-12-27 decision: adopted new research item -> creator 10
+        # points, reflected in ranking; re-review never awards twice.
+        result = P.run_review(self.db, self.prop,
+                              gemini_transport=lambda p: "判定: 可決")
+        self.assertEqual(result["status"], "accepted")
+        self.assertTrue(result["adopted_points"]["granted"])
+        self.assertEqual(result["adopted_points"]["points"], 10)
+        owner = [r for r in P.ranking(self.db) if r["name"] == "提案者"][0]
+        self.assertEqual((owner["points"], owner["new_points"],
+                          owner["legacy_points"], owner["accepted"]),
+                         (10, 10, 0, 1))
+        again = P.run_review(self.db, self.prop,
+                             gemini_transport=lambda p: "判定: 可決")
+        self.assertFalse(again["adopted_points"]["granted"])
+        direct = P.grant_research_adopted_points(self.db, self.prop)
+        self.assertFalse(direct["granted"])
+        owner = [r for r in P.ranking(self.db) if r["name"] == "提案者"][0]
+        self.assertEqual(owner["points"], 10)
+        notes = P.list_notifications(self.db, self.owner)
+        self.assertTrue(any(n["kind"] == "contribution_points"
+                            and "10ポイント" in n["message"] for n in notes))
+        mine = P.mypage(self.db, self.owner)
+        self.assertEqual((mine["points_total"], mine["new_points"]), (10, 10))
+
+    def test_rejected_research_no_creator_points(self):
+        prop = P.create_research(self.db, self.owner, "削除する提案",
+                                 problem="記録を削除する")
+        result = P.run_review(self.db, prop,
+                              gemini_transport=lambda p: "判定: 否決")
+        self.assertEqual(result["status"], "rejected")
+        self.assertFalse(result["adopted_points"]["granted"])
+        owner = [r for r in P.ranking(self.db) if r["name"] == "提案者"][0]
+        self.assertEqual(owner["points"], 0)
+
+    def test_legacy_award_blocks_double_adopted_points(self):
+        con = mh.connect(self.db)
+        con.execute("INSERT INTO points_ledger(id,participant_id,proposal_id,points,reason,created_at) VALUES (?,?,?,?,?,?)",
+                    (P.uid(), self.owner, self.prop, 10, "accepted", P.now()))
+        con.execute("UPDATE proposals SET status='accepted' WHERE id=?",
+                    (self.prop,))
+        con.commit(); con.close()
+        grant = P.grant_research_adopted_points(self.db, self.prop)
+        self.assertFalse(grant["granted"])
+        owner = [r for r in P.ranking(self.db) if r["name"] == "提案者"][0]
+        self.assertEqual((owner["points"], owner["legacy_points"],
+                          owner["new_points"]), (10, 10, 0))
 
     def test_legacy_points_kept_and_split(self):
         con = mh.connect(self.db)

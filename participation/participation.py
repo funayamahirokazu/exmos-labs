@@ -23,8 +23,17 @@ PRICES = {1: 500, 12: 5000}  # credits -> JPY
 # exceptions for duplicate charges, billing errors, payment-processing
 # faults, operator-caused inability to provide the service, and cases
 # required by law. See docs/CREDIT_POLICY_CHANGE_2026-12-22.md.
-LEGAL_VERSIONS = {"terms": "1.2", "privacy": "1.2",
-                  "tokushoho": "1.2", "credits": "1.2"}
+# v1.3 (2026-12-27, Funayama's decision): contribution points are
+# awarded to the creator of a new research item when it is adopted
+# (10 points, reflected in the ranking), as well as for important
+# refutations/evidence (1-3 points each). Purchase amount never
+# brings preferential treatment. The 1 credit granted for an adopted
+# new-research post is for starting that research; no points are
+# awarded at post-adoption time. Privacy/tokushoho are version-unified
+# with no substantive change. Existing users re-consent on next login
+# to protected pages (the existing gate); reading stays free.
+LEGAL_VERSIONS = {"terms": "1.3", "privacy": "1.3",
+                  "tokushoho": "1.3", "credits": "1.3"}
 CREDIT_VALID_DAYS = 160  # newly issued lots only; existing lots unchanged
 # Review deadlines are postponed until participation grows (Funayama,
 # 2026-12-22): threads stay in discussion and never move to review,
@@ -37,7 +46,12 @@ CREDIT_VALID_DAYS = 160  # newly issued lots only; existing lots unchanged
 def review_deadline_postponed():
     return os.environ.get("EXMOS_REVIEW_DEADLINE_POSTPONED", "1") != "0"
 REVIEW_ITEMS = ["独創性", "実装可能性", "市場価値", "AI性能", "ExMOS適合性", "現理性"]
-POINTS_ACCEPTED = 10
+POINTS_ACCEPTED = 10  # legacy reason='accepted' award (retired 2026-12-22)
+# 2026-12-27 decision: creator of an adopted new research item gets
+# 10 contribution points (reason='contribution:research_adopted',
+# counted as new-system points and reflected in the ranking).
+RESEARCH_ADOPTED_POINTS = 10
+RESEARCH_ADOPTED_REASON = "contribution:research_adopted"
 
 def now(): return datetime.now(timezone.utc).isoformat()
 def uid(): return uuid.uuid4().hex[:12]
@@ -189,6 +203,11 @@ def _init_once(db=mh.DB_DEFAULT):
     ddl.append(("CREATE UNIQUE INDEX IF NOT EXISTS idx_credit_lots_grant "
                 "ON credit_lots(source_type,source_id) WHERE source_type='contribution'",()))
     ddl.append(("CREATE INDEX IF NOT EXISTS idx_evals_post ON contribution_evaluations(post_id)",()))
+    # One adopted-research award per research item (2026-12-27);
+    # DB-level idempotency on top of the application check.
+    ddl.append(("CREATE UNIQUE INDEX IF NOT EXISTS idx_points_research_adopted "
+                "ON points_ledger(proposal_id) "
+                "WHERE reason='contribution:research_adopted'",()))
     ddl.append(("CREATE INDEX IF NOT EXISTS idx_auth_attempts ON auth_attempts(kind,key_hash,created_at)",()))
     for col,decl in [("payment_intent","TEXT DEFAULT ''"),
                      ("charge_id","TEXT DEFAULT ''"),
@@ -307,6 +326,51 @@ def grant_contribution_credit(db,pid,post_id,evaluation_id=""):
     except Exception:
         con.rollback(); raise
     finally: con.close()
+
+def grant_research_adopted_points(db,prop_id):
+    """Award 10 contribution points to the creator of a research item
+    adopted in review (Funayama's decision, 2026-12-27), reflected in
+    the ranking as new-system points. Idempotent per research item:
+    re-review/re-run never awards twice, and a legacy reason='accepted'
+    award for the same item also blocks a second award. Purchase
+    amount/history play no part. No points are awarded for an adopted
+    new-research post itself (that grants 1 credit to start research;
+    points come only if the started research is adopted)."""
+    init(db); con=mh.connect(db)
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        row=con.execute("SELECT participant_id,status FROM proposals "
+                        "WHERE id=?",(prop_id,)).fetchone()
+        if not row:
+            raise ValueError("research not found")
+        pid,status=row
+        if status!="accepted":
+            con.commit()
+            return {"granted":False,"points":0,"participant_id":pid}
+        existing=con.execute(
+            "SELECT id,points,reason FROM points_ledger WHERE proposal_id=? "
+            "AND reason IN (?,?)",(prop_id,RESEARCH_ADOPTED_REASON,
+                                   "accepted")).fetchone()
+        if existing:
+            con.commit()
+            return {"granted":False,"points":existing[1],
+                    "participant_id":pid,"reason":existing[2]}
+        con.execute("""INSERT INTO points_ledger
+          (id,participant_id,proposal_id,points,reason,created_at,
+           post_id,category,evaluation_id)
+          VALUES (?,?,?,?,?,?,?,?,?)""",
+          (uid(),pid,prop_id,RESEARCH_ADOPTED_POINTS,
+           RESEARCH_ADOPTED_REASON,now(),"","research_adopted",""))
+        con.commit()
+    except Exception:
+        con.rollback(); raise
+    finally: con.close()
+    notify(db,pid,prop_id,"contribution_points",
+           "新規の研究項目が審査で採択され、立て手として"
+           f"{RESEARCH_ADOPTED_POINTS}ポイントが付与されました。"
+           "ランキングに反映されます。")
+    return {"granted":True,"points":RESEARCH_ADOPTED_POINTS,
+            "participant_id":pid,"reason":RESEARCH_ADOPTED_REASON}
 
 def grant_test_credit(db,pid,amount=1,reason="限定テスト運用"):
     """Admin grant of free test credits for the limited test operation.
@@ -728,8 +792,15 @@ def run_review(db, prop_id, gemini_transport=None):
     con.execute("UPDATE proposals SET status=?,review_reason=?,review_started_at=?,updated_at=? WHERE id=?",
                 (status, reason, now(), now(), prop_id))
     con.commit(); con.close()
-    # Legacy 10-point award retired: contribution evaluation below grants
-    # credits/points per post under the new system. Past history is kept.
+    # Adopted research item: 10 contribution points to its creator
+    # (2026-12-27 decision; idempotent, ranking-reflected). The legacy
+    # reason='accepted' award stays retired; past history is kept and
+    # also blocks double award. Contribution evaluation below grants
+    # credits/points per post (new-research post: 1 credit, no points;
+    # refutation/evidence: 1-3 points each).
+    adopted_points=(grant_research_adopted_points(db, prop_id)
+                    if status=="accepted"
+                    else {"granted":False,"points":0})
     contributions=evaluate_contributions(db, prop_id, gemini_transport=gemini_transport)
     mh.add_memory(db, "decision", f"提案審査 {prop_id}: {status}",
                   f"AI3者合議: 可決{accepts}/3。題名: {title}",
@@ -737,6 +808,7 @@ def run_review(db, prop_id, gemini_transport=None):
     sync_research_to_memory(db, prop_id, "review")
     return {"proposal_id": prop_id, "status": status, "accepts": accepts,
             "reason": reason, "reviews": reviewers,
+            "adopted_points": adopted_points,
             "contributions": contributions}
 
 def request_re_review(db, prop_id, reason, pid=None):
@@ -766,7 +838,8 @@ def _ranking_uncached(db):
         COALESCE((SELECT SUM(points) FROM points_ledger
                   WHERE participant_id=p.id AND reason='accepted'),0),
         COALESCE((SELECT COUNT(DISTINCT proposal_id) FROM points_ledger
-                  WHERE participant_id=p.id AND reason='accepted'),0),
+                  WHERE participant_id=p.id AND reason IN
+                  ('accepted','contribution:research_adopted')),0),
         COALESCE((SELECT SUM(points) FROM points_ledger
                   WHERE participant_id=p.id AND reason<>'accepted'),0),
         COALESCE((SELECT COUNT(*) FROM contribution_evaluations

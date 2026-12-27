@@ -172,8 +172,10 @@ class TestAttachmentValidation(LegalBase):
         self.assertIn("does not match", body)
 
 class TestVersion11(LegalBase):
-    def test_legal_versions_are_1_2(self):
-        self.assertEqual(set(P.LEGAL_VERSIONS.values()), {"1.2"})
+    # History: v1.2 until 2026-12-27; v1.3 clarifies contribution
+    # points (adopted research creator 10, refutation/evidence 1-3).
+    def test_legal_versions_are_1_3(self):
+        self.assertEqual(set(P.LEGAL_VERSIONS.values()), {"1.3"})
 
     def test_user_with_only_1_0_consent_must_reconsent(self):
         import sqlite3
@@ -195,7 +197,7 @@ class TestVersion11(LegalBase):
                                    headers={"Accept": "text/html",
                                             "Cookie": cookie})
         self.assertEqual(status, 200)
-        self.assertIn("第1.2版", body)
+        self.assertIn("第1.3版", body)
         self.assertIn("confirm_eligibility", body)
         status, _, _ = self.req(
             "POST", "/consent",
@@ -206,7 +208,7 @@ class TestVersion11(LegalBase):
         self.assertEqual(status, 303)
         self.assertTrue(P.has_current_consent(self.db, pid))
         self.assertEqual(
-            P.consent_status(self.db, pid)["terms"]["agreed_version"], "1.2")
+            P.consent_status(self.db, pid)["terms"]["agreed_version"], "1.3")
 
 
 class TestEligibility(LegalBase):
