@@ -800,6 +800,18 @@ _CACHE_TTL=30.0
 # Any write through this process invalidates immediately, so a
 # post is reflected on the next page view.
 _CACHE_FRESH=10.0
+# Thread-detail entries cost ~10 sequential remote round trips to
+# reload, so they get a longer TTL. Real changes (new post, edit,
+# review, evaluation) still reload promptly: writes in this process
+# invalidate the cache, and the meta signature catches external
+# writes once the fresh window passes. The longer TTL only bounds
+# staleness for changes the signature cannot see (e.g. a participant
+# rename), which is acceptable for a display page.
+_DETAIL_TTL=300.0
+# One page view makes several _cached calls; sharing the meta
+# signature for a few seconds turns those into a single round trip.
+_META_CACHE={}
+_META_TTL=3.0
 _bg_started=False
 
 def _cache_enabled(db):
@@ -819,18 +831,31 @@ def _meta_signature(db):
     con.close()
     return tuple(row)
 
-def _cached(db,key,loader):
+def _meta_signature_cached(db):
+    now_t=time.time()
+    with _CACHE_LOCK:
+        hit=_META_CACHE.get(db)
+        if hit and now_t-hit[1]<_META_TTL:
+            return hit[0]
+    sig=_meta_signature(db)
+    with _CACHE_LOCK:
+        _META_CACHE[db]=(sig,time.time())
+    return sig
+
+def _cached(db,key,loader,ttl=None):
     if not _cache_enabled(db):
         return loader()
+    if ttl is None:
+        ttl=_CACHE_TTL
     now_t=time.time()
     with _CACHE_LOCK:
         hit=_CACHE.get((db,key))
         if hit and now_t-hit[3]<_CACHE_FRESH:
             return copy.deepcopy(hit[2])
-    sig=_meta_signature(db)
+    sig=_meta_signature_cached(db)
     with _CACHE_LOCK:
         hit=_CACHE.get((db,key))
-        if hit and hit[0]==sig and now_t-hit[1]<_CACHE_TTL:
+        if hit and hit[0]==sig and now_t-hit[1]<ttl:
             _CACHE[(db,key)]=(sig,hit[1],hit[2],now_t)
             return copy.deepcopy(hit[2])
     value=loader()
@@ -841,16 +866,26 @@ def _cached(db,key,loader):
 def invalidate_cache():
     with _CACHE_LOCK:
         _CACHE.clear()
+        _META_CACHE.clear()
 
 def _refresh_cache_once(db):
     """Background revalidation: meta check first, reload only what
     changed, and prefetch the main display lists."""
+    # Keys must match the _cached keys the pages actually use;
+    # "ledger" alone never matched public_ledger's parameterised key,
+    # so the prefetched ledger was never served (fixed 2026-12-27).
     loaders=[("research:discussing",
               lambda:_list_research_uncached(db,"discussing")),
              ("research:all",lambda:_list_research_uncached(db,"all")),
              ("ranking",lambda:_ranking_uncached(db)),
-             ("ledger",lambda:_public_ledger_uncached(db))]
+             ("researcher_counts",lambda:_researcher_counts_uncached(db)),
+             ("ledger_count",lambda:_ledger_count_uncached(db)),
+             ("ledger:None:0:False",lambda:_public_ledger_uncached(db)),
+             ("ledger:10:0:True",
+              lambda:_public_ledger_uncached(db,10,0,True))]
     sig=_meta_signature(db)
+    with _CACHE_LOCK:
+        _META_CACHE[db]=(sig,time.time())
     now_t=time.time()
     for key,loader in loaders:
         with _CACHE_LOCK:
@@ -915,11 +950,14 @@ def researcher_counts(db):
     return _cached(db,"researcher_counts",
                    lambda:_researcher_counts_uncached(db))
 
-def ledger_count(db):
+def _ledger_count_uncached(db):
     init(db); con=mh.connect(db)
     n=con.execute("SELECT COUNT(*) FROM proposals WHERE public_consent=1 "
                   "AND status IN ('accepted','rejected','hold')").fetchone()[0]
     con.close(); return n
+
+def ledger_count(db):
+    return _cached(db,"ledger_count",lambda:_ledger_count_uncached(db))
 
 def _public_ledger_uncached(db, limit=None, offset=0, reviewed_only=False):
     # Lightweight: truncated text columns in SQL, optional pagination.
@@ -1106,7 +1144,7 @@ def list_research(db, filter_name="discussing"):
     return _cached(db,f"research:{filter_name}",
                    lambda:_list_research_uncached(db,filter_name))
 
-def get_research(db, prop_id, include_private=False):
+def _get_research_uncached(db, prop_id, include_private=False):
     init(db); con=mh.connect(db)
     row=con.execute(_RESEARCH_SELECT+" WHERE pr.id=?"+("" if include_private else " AND pr.public_consent=1"),
                     (prop_id,)).fetchone()
@@ -1119,6 +1157,17 @@ def get_research(db, prop_id, include_private=False):
     item["posts"]=list_posts(db,prop_id,con=con)
     item["contribution_evaluations"]=list_contribution_evaluations(db,prop_id,con=con)
     con.close(); return item
+
+def get_research(db, prop_id, include_private=False):
+    # Public thread view goes through the read cache (2026-12-27):
+    # it was the one display path outside it, paying ~6 sequential
+    # remote round trips on every view. Private/internal reads
+    # (review, memory sync, lifecycle) always fetch fresh.
+    if include_private:
+        return _get_research_uncached(db,prop_id,include_private=True)
+    return _cached(db,f"research_detail:{prop_id}",
+                   lambda:_get_research_uncached(db,prop_id),
+                   ttl=_DETAIL_TTL)
 
 _POST_SELECT="""SELECT d.id,d.proposal_id,d.participant_id,d.author_type,
       COALESCE(p.name,d.author_label,''),d.category,d.body,d.parent_id,d.quote_post_id,
@@ -1493,7 +1542,7 @@ def sync_research_to_memory(db, prop_id, kind="snapshot"):
         except Exception: pass
     return mid
 
-def related_memories(db, prop_id, limit=10):
+def _related_memories_uncached(db, prop_id, limit=10):
     init(db); con=mh.connect(db)
     linked=[r[0] for r in con.execute(
         "SELECT memory_id FROM research_memory_links WHERE proposal_id=? ORDER BY created_at DESC",(prop_id,))]
@@ -1506,7 +1555,16 @@ def related_memories(db, prop_id, limit=10):
             seen.add(m["id"]); out.append(m)
     return {"linked_memory_ids":linked,"memories":out[:limit]}
 
-def related_research(db, prop_id, limit=5):
+def related_memories(db, prop_id, limit=10):
+    # Thread-page sidebar (3 round trips uncached). The meta
+    # signature does not cover the memories table, so _DETAIL_TTL
+    # bounds how stale the related-memory list can be; in-process
+    # writes (posting syncs a memory) invalidate immediately.
+    return _cached(db,f"related_mem:{prop_id}:{limit}",
+                   lambda:_related_memories_uncached(db,prop_id,limit),
+                   ttl=_DETAIL_TTL)
+
+def _related_research_uncached(db, prop_id, limit=5):
     init(db); con=mh.connect(db)
     row=con.execute("SELECT title,problem FROM proposals WHERE id=?",
                     (prop_id,)).fetchone(); con.close()
@@ -1520,6 +1578,12 @@ def related_research(db, prop_id, limit=5):
         scored.append((score,other))
     scored.sort(key=lambda x:(x[0],x[1]["last_activity"]),reverse=True)
     return [x[1] for x in scored[:limit]]
+
+def related_research(db, prop_id, limit=5):
+    # Thread-page and ledger-card sidebar; cached like the detail.
+    return _cached(db,f"related:{prop_id}:{limit}",
+                   lambda:_related_research_uncached(db,prop_id,limit),
+                   ttl=_DETAIL_TTL)
 
 def search_research(db, query):
     q=(query or "").strip().lower()
