@@ -125,7 +125,7 @@ class TestHttpE2E(unittest.TestCase):
         csrf=[c.split(";")[0].split("=",1)[1] for c in cookies if c.startswith("exmos_csrf=")][0]
         # test purchase via form
         status,_,_=self.req("POST","/checkout-test",
-            urlencode({"csrf":csrf,"credits":"12","lang":"ja","agree_purchase":"1"}),
+            urlencode({"csrf":csrf,"credits":"12","lang":"ja","agree_purchase":"1","agree_immediate":"1"}),
             {"Content-Type":"application/x-www-form-urlencoded","Cookie":cookie})
         self.assertEqual(status,303)
         # create research twice with same idempotency key -> one charge

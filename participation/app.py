@@ -4,7 +4,8 @@ Free reading; discussion requires credit balance >=1 (no per-post charge);
 creating research costs 1 credit. Production payment/public launch require
 legal+security review and human approval. No external CDN dependencies.
 """
-import hmac, html, json, os, re, secrets, sys
+import hmac, html, json, os, re, secrets, smtplib, sys
+from email.message import EmailMessage
 from email import policy
 from email.parser import BytesParser
 from http.cookies import SimpleCookie
@@ -97,7 +98,7 @@ def test_operation_notice(lang):
     if real_purchase_enabled(): return ""
     return (f'<section class="card warn"><h2>{t(lang,"無料の限定テスト運用について","About the free limited test operation")}</h2><ul>'
       f'<li>{t(lang,"現在は無料の限定テスト運用です。本番決済は実施しておらず、テスト期間中は費用が発生しません。","This is currently a free limited test operation. Production payment is not in effect and no fees are charged during the test period.")}</li>'
-      f'<li>{t(lang,"対象は18歳以上、日本国内の利用者です。","Participation is for users aged 18 or older in Japan.")}</li>'
+      f'<li>{t(lang,"対象は18歳以上・居住国不問（制裁・法令・決済制限地域を除く）の利用者です。","Participation is for users aged 18 or over, regardless of country of residence (excluding sanctioned regions and regions restricted by law or payment availability).")}</li>'
       f'<li>{t(lang,"検証環境のため、障害等により投稿・登録データが消失する可能性があります。重要な内容は各自でも保存してください。","As this is a test environment, posts and account data may be lost due to failures or other issues. Please keep your own copies of important content.")}</li>'
       f'<li>{t(lang,"この検証サイト自体は公開状態です。「限定」とは、招待・案内の対象を限定する意味であり、正式運用ではありません。","This test site itself is publicly accessible. \u201cLimited\u201d means invitations and announcements are limited; this is not the official launch.")}</li>'
       f'</ul></section>')
@@ -357,9 +358,12 @@ def friendly_error(lang,code,raw=""):
     if "consent" in raw:
         return t(lang,"規約への同意が必要です。同意画面で内容を確認し、同意してから進んでください。",
                       "Consent to the terms is required. Please review and agree on the consent page.")
+    if "immediate" in raw:
+        return t(lang,"クレジットの即時発行・利用開始への同意（EU/UK等の撤回権を失うことの確認）が必要です。チェックを入れて、もう一度お試しください。",
+                      "Consent to immediate issuance and use of credits (acknowledging loss of EU/UK withdrawal rights) is required. Please tick the box and try again.")
     if "eligibility" in raw:
-        return t(lang,"参加条件（18歳以上・日本国内在住）の確認が必要です。チェックを入れて、もう一度お試しください。",
-                      "Eligibility confirmation (18 or over, residing in Japan) is required.")
+        return t(lang,"参加条件（18歳以上・居住国不問（制裁・法令・決済制限地域を除く））の確認が必要です。チェックを入れて、もう一度お試しください。",
+                      "Eligibility confirmation (aged 18 or over, regardless of country of residence (excluding sanctioned regions and regions restricted by law or payment availability)) is required. Please tick the box and try again.")
     if "not configured" in raw:
         return t(lang,"このログイン方法は現在設定されていません。別の方法でログインしてください。",
                       "This login method is not configured yet. Please use another method.")
@@ -395,11 +399,17 @@ LEGAL_DOCS = {"terms": ("TERMS.md", "利用規約", "Terms of Use"),
               "privacy": ("PRIVACY.md", "プライバシーポリシー", "Privacy Policy"),
               "legal": ("TOKUSHOHO.md", "特定商取引法に基づく表示", "Legal Notice"),
               "credits/terms": ("CREDITS.md", "クレジット規約", "Credit Terms")}
+# Full English legal texts (v1.4, global availability). When a file is
+# absent the English page falls back to the summary + Japanese text.
+LEGAL_DOCS_EN = {"terms": "TERMS_EN.md", "privacy": "PRIVACY_EN.md",
+                 "legal": "TOKUSHOHO_EN.md", "credits/terms": "CREDITS_EN.md"}
+LEGAL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         "..", "docs", "legal")
 LEGAL_SUMMARY_EN = {
- "terms": "Summary (v1.3): ExMOS Labs is a joint human-AI research platform for people aged 18 or over residing in Japan. Reading is free; discussion requires a credit balance of 1+ (posting is free); starting research costs 1 credit (JPY 500, valid 160 days from issuance). Credits are non-transferable and not redeemable. Claims by humans and AI alike are judged by evidence, reproducibility, and falsifiability; the proposer may object to an AI review and request one re-review. Posts are not used to train AI models. Contribution points (10 to the creator of an adopted new research item; 1-3 each for important refutations/evidence) are reflected in the ranking, and purchase amount never brings preferential treatment. No investment, profit-sharing, or research outcome is guaranteed.",
- "privacy": "Summary (v1.3): We collect account, posting, review, credit, and technical data to run the platform. Posts may be sent to external AI services (e.g. Google Gemini) for review and may be processed abroad; personal-information patterns (email, phone, card-like numbers) are masked before sending, and posts are not used to train AI models. Do not post personal or confidential information. Google/GitHub login data is used for authentication. Cookies are used only for sessions and CSRF protection.",
- "legal": "Summary (v1.3): Seller ExMOS Labs (Hirokazu Funayama), for customers aged 18 or over residing in Japan. Prices include tax: 1 credit JPY 500, 12 credits JPY 5,000, valid 160 days from issuance. Credits are issued immediately after payment is confirmed. Refunds for user convenience are in principle not accepted; exceptions (duplicate charges, billing errors, payment-processing faults, operator-caused inability to provide the service, cases required by law) are handled individually. Address and phone number are disclosed without delay upon request by email.",
- "credits/terms": "Summary (v1.3): Purchased and granted credits are managed in lots, valid 160 days from issuance, non-transferable, not redeemable for cash, and usable only to start research threads within ExMOS. Refunds for user convenience are in principle not accepted, with individually handled exceptions (duplicate charges, billing errors, payment faults, operator responsibility, legal requirements). The 1 credit granted for an adopted new-research post is for starting that research, with no points at post-adoption time. Contribution points (10 to the creator of an adopted new research item; 1-3 each for important refutations/evidence) are separate, reflected in the ranking, and cannot be converted to credits. Purchase amount never brings preferential treatment in contribution evaluation."}
+ "terms": "Summary (v1.4): ExMOS Labs is a joint human-AI research platform open worldwide to people aged 18 or over, regardless of country of residence (excluding sanctioned regions and regions restricted by law or payment availability). Reading is free; discussion requires a credit balance of 1+ (posting is free); starting research costs 1 credit (JPY 500, valid 160 days from issuance; prices are in Japanese yen). Credits are non-transferable and not redeemable. Claims by humans and AI alike are judged by evidence, reproducibility, and falsifiability; the proposer may object to an AI review and request one re-review. Posts are not used to train AI models. Contribution points (10 to the creator of an adopted new research item; 1-3 each for important refutations/evidence) are reflected in the ranking, and purchase amount never brings preferential treatment. No investment, profit-sharing, or research outcome is guaranteed.",
+ "privacy": "Summary (v1.4): We collect account, posting, review, credit, and technical data to run the platform, which is open worldwide to people aged 18 or over (excluding sanctioned or otherwise restricted regions). Posts may be sent to external AI services (e.g. Google Gemini) for review and may be processed abroad; personal-information patterns (email, phone, card-like numbers) are masked before sending, and posts are not used to train AI models. Do not post personal or confidential information. Google/GitHub login data is used for authentication. Cookies are used only for sessions and CSRF protection.",
+ "legal": "Summary (v1.4): Seller ExMOS Labs (Hirokazu Funayama), for customers aged 18 or over regardless of country of residence (excluding sanctioned regions and regions restricted by law or payment availability). Prices are in Japanese yen and include Japanese tax: 1 credit JPY 500, 12 credits JPY 5,000, valid 160 days from issuance; where Stripe Managed Payments is used, Stripe (Link) acts as merchant of record and handles indirect taxes for the destination country. Credits are issued immediately after payment is confirmed; by consenting to immediate provision at purchase, EU/UK consumers acknowledge losing their withdrawal right. Refunds for user convenience are in principle not accepted; exceptions (duplicate charges, billing errors, payment-processing faults, operator-caused inability to provide the service, cases required by law) are handled individually. Address and phone number are disclosed without delay upon request by email.",
+ "credits/terms": "Summary (v1.4): Purchased and granted credits are managed in lots, valid 160 days from issuance, non-transferable, not redeemable for cash, and usable only to start research threads within ExMOS. Prices are in Japanese yen. Credits are issued and become usable immediately after payment; at purchase you expressly consent to immediate provision of this digital content and acknowledge that EU/UK withdrawal rights are lost. Refunds for user convenience are in principle not accepted, with individually handled exceptions (duplicate charges, billing errors, payment faults, operator responsibility, legal requirements). The 1 credit granted for an adopted new-research post is for starting that research, with no points at post-adoption time. Contribution points (10 to the creator of an adopted new research item; 1-3 each for important refutations/evidence) are separate, reflected in the ranking, and cannot be converted to credits. Purchase amount never brings preferential treatment in contribution evaluation."}
 
 def _md_to_html(md):
     out, in_list, in_table = [], False, False
@@ -435,23 +445,36 @@ def _md_to_html(md):
     if in_table: out.append("</table></div>")
     return "".join(out)
 
-def legal_page(lang, key, session):
-    fname, ja, en = LEGAL_DOCS[key]
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        "..", "docs", "legal", fname)
+def _read_legal_md(fname):
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(os.path.join(LEGAL_DIR, fname), encoding="utf-8") as f:
             md = f.read()
     except OSError:
-        md = f"# {ja}\n\n文書を読み込めませんでした。"
+        return None
     if real_purchase_enabled():
         # Live purchase (approved 2026-12-25): the test-environment note
         # would be false and the expert-review memo is internal only.
         md = "\n".join(line for line in md.splitlines()
                        if not line.startswith("※ 現在はテスト環境")
                        and not line.startswith("※ 専門家最終確認事項"))
+    return md
+
+def legal_page(lang, key, session):
+    fname, ja, en = LEGAL_DOCS[key]
+    if lang == "en":
+        md_en = _read_legal_md(LEGAL_DOCS_EN[key])
+        if md_en is not None:
+            body = ("<section class='card warn'><p>Full English text "
+                    "(reference translation). In case of any discrepancy, "
+                    "the Japanese text is authoritative.</p></section>"
+                    f"<article class=card>{_md_to_html(md_en)}</article>")
+            return layout(lang, en, body, session)
+    md = _read_legal_md(fname)
+    if md is None:
+        md = f"# {ja}\n\n文書を読み込めませんでした。"
     summary = ""
     if lang == "en":
+        # No full English text yet: summary + authoritative Japanese.
         summary = (f"<section class='card warn'><h2>English summary</h2>"
                    f"<p>{E(LEGAL_SUMMARY_EN[key])}</p>"
                    f"<p>The Japanese text below is the authoritative version.</p></section>")
@@ -467,10 +490,20 @@ def consent_checkbox(lang, name="agree_terms"):
             f'<a href="/credits/terms?lang={lang}" target="_blank">{t(lang,"クレジット規約","Credit Terms")}</a>)</label><br>')
 
 def eligibility_checkbox(lang):
-    """v1.1: registration/participation is limited to people aged 18 or
-    over residing in Japan; self-declaration is required."""
+    """v1.4 (global, 2026-12-27): participation is open worldwide to
+    people aged 18 or over, regardless of country of residence,
+    excluding sanctioned / legally or payment-restricted regions;
+    self-declaration is required."""
     return (f'<label><input type=checkbox name=confirm_eligibility value=1 required style="width:auto"> '
-            f'{t(lang,"私は18歳以上であり、日本国内に居住しています（本サービスの対象は18歳以上・日本国内在住の方です）","I am 18 years of age or over and reside in Japan (this service is for people aged 18+ residing in Japan)")}'
+            f'{t(lang,"私は18歳以上です（本サービスの対象は18歳以上・居住国不問（制裁・法令・決済制限地域を除く）の方です）","I am 18 years of age or over (this service is for people aged 18 or over, regardless of country of residence (excluding sanctioned regions and regions restricted by law or payment availability))")}'
+            f'</label><br>')
+
+def immediate_consent_checkbox(lang):
+    """EU/UK digital-content exception (v1.4): express consent to
+    immediate provision and acknowledgement that the withdrawal right
+    is lost. Required at purchase in every region."""
+    return (f'<label><input type=checkbox name=agree_immediate value=1 required style="width:auto"> '
+            f'{t(lang,"クレジットは決済完了後ただちに発行・利用開始となり、デジタルコンテンツの即時提供に同意し、EU/UK等の撤回権を失うことを確認します","I agree that credits are issued and become usable immediately after payment, consent to the immediate provision of this digital content, and acknowledge that I lose any EU/UK withdrawal right")}'
             f'</label><br>')
 
 def purchase_confirm_page(lang,session,csrf,credits):
@@ -496,10 +529,78 @@ def purchase_confirm_page(lang,session,csrf,credits):
 <a href="/credits/terms?lang={lang}">{t(lang,'クレジット規約','Credit Terms')}</a></p>
 <form method=post action="{'/checkout-stripe' if real else '/checkout-test'}"><input type=hidden name=csrf value="{E(csrf)}">
 <input type=hidden name=lang value={lang}><input type=hidden name=credits value={credits}>
-{consent_checkbox(lang,"agree_purchase")}
+{consent_checkbox(lang,"agree_purchase")}{immediate_consent_checkbox(lang)}
 <button class=btn{disabled}>{t(lang,'上記に同意して購入を確定する（Stripeへ移動）','Agree and pay via Stripe') if real else t(lang,'上記に同意してテスト購入を確定する','Agree and confirm test purchase') if purchase_enabled() else t(lang,'現在は購入できません','Purchase unavailable')}</button></form>
 <p><a href="/credits?lang={lang}">← {t(lang,'購入数量の選択に戻る','Back to pack selection')}</a></p></section>"""
     return layout(lang,t(lang,"購入内容の最終確認","Confirm purchase"),body,session)
+
+# ---- Password reset self-service (fail-closed SMTP) ----
+SMTP_ENV = ("EXMOS_SMTP_HOST", "EXMOS_SMTP_PORT", "EXMOS_SMTP_USER",
+            "EXMOS_SMTP_PASSWORD", "EXMOS_SMTP_FROM")
+
+def smtp_configured(env=None):
+    """True only when every EXMOS_SMTP_* variable is set and the port
+    parses. Otherwise self-service reset stays off and the page shows
+    the administrator-issued token guidance (previous behaviour)."""
+    env = os.environ if env is None else env
+    if not all(env.get(k) for k in SMTP_ENV):
+        return False
+    try:
+        return 1 <= int(env["EXMOS_SMTP_PORT"]) <= 65535
+    except (TypeError, ValueError):
+        return False
+
+def send_password_reset_email(email, token, lang="ja", env=None,
+                              smtp_factory=None):
+    """Send the reset token by SMTP. Raises if unconfigured; secrets
+    and the token are never logged or stored by this function."""
+    env = os.environ if env is None else env
+    if not smtp_configured(env):
+        raise PermissionError("SMTP is not configured")
+    base = (env.get("EXMOS_PUBLIC_BASE_URL") or "").rstrip("/")
+    link = (f"{base}/password/reset?lang={lang}" if base.startswith("https://")
+            else "/password/reset")
+    msg = EmailMessage()
+    msg["From"] = env["EXMOS_SMTP_FROM"]
+    msg["To"] = email
+    msg["Subject"] = t(lang, "ExMOS Labs パスワード再設定",
+                       "ExMOS Labs password reset")
+    msg.set_content(
+        "ExMOS Labsのパスワード再設定トークンです（有効期限1時間、1回のみ使用可）。\n"
+        f"再設定画面: {link}\nトークン: {token}\n"
+        "心当たりがない場合はこのメールを無視してください。\n\n"
+        "Your ExMOS Labs password reset token (valid for 1 hour, "
+        "single use).\n"
+        f"Reset page: {link}\nToken: {token}\n"
+        "If you did not request this, please ignore this email.\n")
+    host, port = env["EXMOS_SMTP_HOST"], int(env["EXMOS_SMTP_PORT"])
+    factory = smtp_factory or (smtplib.SMTP_SSL if port == 465
+                               else smtplib.SMTP)
+    with factory(host, port, timeout=15) as smtp:
+        if port not in (25, 465) and hasattr(smtp, "starttls"):
+            smtp.starttls()
+        smtp.login(env["EXMOS_SMTP_USER"], env["EXMOS_SMTP_PASSWORD"])
+        smtp.send_message(msg)
+
+def password_forgot_page(lang, session=None, sent=False):
+    if sent:
+        # Generic response: never reveals whether the email exists.
+        body = f"""<section class=card><h1>{t(lang,'パスワード再設定','Password reset')}</h1>
+<p>{t(lang,'登録済みのメールアドレスであれば、再設定トークンを送信しました。メールを確認し、1時間以内に再設定してください。届かない場合は迷惑メールフォルダもご確認ください。','If that email address is registered, a reset token has been sent. Please check your inbox (and spam folder) and reset within 1 hour.')}</p>
+<a class=btn href="/password/reset?lang={lang}">{t(lang,'トークンで再設定する','Reset with token')}</a></section>"""
+    elif smtp_configured():
+        body = f"""<section class=card><h1>{t(lang,'パスワード再設定','Password reset')}</h1>
+<p>{t(lang,'登録メールアドレスを入力してください。再設定トークンをメールで送信します（有効期限1時間）。','Enter your registered email address and we will send a reset token (valid for 1 hour).')}</p>
+<form method=post action="/password/forgot"><input type=hidden name=lang value={lang}>
+<label>Email<input name=email type=email required></label>
+<button class=btn>{t(lang,'再設定メールを送信する','Send reset email')}</button></form>
+<p class=small><a href="/password/reset?lang={lang}">{t(lang,'トークンを持っている場合はこちら','Already have a token?')}</a></p></section>"""
+    else:
+        body = f"""<section class=card><h1>{t(lang,'パスワード再設定','Password reset')}</h1>
+<p>{t(lang,'現在メール送信は未接続のため、管理者が発行する再設定トークンで再設定します。運営者へ連絡し、受け取ったトークンを次の画面で入力してください。','Email delivery is not connected yet. An administrator issues a reset token; please contact the operator and enter the token on the next screen.')}</p>
+<a class=btn href="/password/reset?lang={lang}">{t(lang,'トークンで再設定する','Reset with token')}</a></section>"""
+    return layout(lang, t(lang, "パスワード再設定", "Password reset"),
+                  body, session)
 
 def make_handler(db):
     upload_dir=os.environ.get("EXMOS_UPLOAD_DIR") or os.path.join(os.path.dirname(os.path.abspath(db)),"uploads")
@@ -616,10 +717,7 @@ def make_handler(db):
 <button class=btn>{t(lang,'同意して続ける','Agree and continue')}</button></form></section>"""
                     self._send(200,layout(lang,t(lang,"規約への同意","Consent"),body,session),"text/html")
                 elif u.path=="/password/forgot":
-                    body=f"""<section class=card><h1>{t(lang,'パスワード再設定','Password reset')}</h1>
-<p>{t(lang,'現在メール送信は未接続のため、管理者が発行する再設定トークンで再設定します。運営者へ連絡し、受け取ったトークンを次の画面で入力してください。','Email delivery is not connected yet. An administrator issues a reset token; please contact the operator and enter the token on the next screen.')}</p>
-<a class=btn href="/password/reset?lang={lang}">{t(lang,'トークンで再設定する','Reset with token')}</a></section>"""
-                    self._send(200,layout(lang,t(lang,"パスワード再設定","Password reset"),body,session),"text/html")
+                    self._send(200,password_forgot_page(lang,session),"text/html")
                 elif u.path=="/password/reset":
                     self._send(200,simple_form(lang,t(lang,"パスワード再設定","Password reset"),
                       "/password/reset",
@@ -772,7 +870,7 @@ def make_handler(db):
                        ("password",t(lang,"パスワード","Password"),"password")],
                       t(lang,"登録する","Register"),session,
                       f"<p>{t(lang,'閲覧だけなら登録は不要です。議論・研究作成には登録とクレジットが必要です。','Registration is not needed to read. Discussion and creating research require an account and credits.')}</p>"
-                      f"<p class=small>{t(lang,'登録には規約への同意が必要です。本サービスの対象は18歳以上・日本国内在住の方です。','Registration requires consent to the terms. This service is for people aged 18 or over residing in Japan.')}</p>",
+                      f"<p class=small>{t(lang,'登録には規約への同意が必要です。本サービスの対象は18歳以上・居住国不問（制裁・法令・決済制限地域を除く）の方です。','Registration requires consent to the terms. This service is for people aged 18 or over, regardless of country of residence (excluding sanctioned regions and regions restricted by law or payment availability).')}</p>",
                       trailing=consent_checkbox(lang)+eligibility_checkbox(lang)),"text/html")
                 elif u.path=="/mypage":
                     if not session: return self._redirect(f"/login?lang={lang}")
@@ -975,10 +1073,45 @@ def make_handler(db):
                         raise ValueError("consent required")
                     if form.get("confirm_eligibility",[""])[0]!="1":
                         raise ValueError("eligibility confirmation required: "
-                                         "18 or over and residing in Japan")
+                                         "18 or over, regardless of country "
+                                         "of residence (excluding sanctioned/"
+                                         "legally or payment-restricted regions)")
                     P.record_consent(db,session["id"],context="consent_page",
                                      eligibility_confirmed=True)
                     return self._redirect(f"/mypage?lang={lang}")
+                if u.path=="/password/forgot":
+                    if not smtp_configured():
+                        # Fail-closed: no token is issued or sent; show
+                        # the administrator-issued guidance as before.
+                        return self._send(503,password_forgot_page(
+                            lang,session),"text/html")
+                    email=(form.get("email",[""])[0] or "").strip().lower()
+                    ip=self._client_ip()
+                    if P.rate_limit_exceeded(db,"password_reset_ip",ip,
+                                             5,3600,failures_only=False) or \
+                       P.rate_limit_exceeded(db,"password_reset_email",
+                                             email,3,3600,
+                                             failures_only=False):
+                        return self._send(429,password_forgot_page(
+                            lang,session,sent=True),"text/html")
+                    P.record_auth_attempt(db,"password_reset_ip",ip,True)
+                    P.record_auth_attempt(db,"password_reset_email",
+                                          email,True)
+                    try:
+                        issued=P.issue_password_reset(db,email)
+                    except ValueError:
+                        issued=None  # unknown email: same generic reply
+                    if issued:
+                        try:
+                            send_password_reset_email(
+                                email,issued["token"],lang)
+                        except Exception:
+                            # Delivery failure stays invisible to the
+                            # requester (no existence leak, no secrets
+                            # in logs); the user may retry later.
+                            pass
+                    return self._send(200,password_forgot_page(
+                        lang,session,sent=True),"text/html")
                 if u.path=="/password/reset":
                     P.reset_password(db,form.get("token",[""])[0],
                                      form.get("password",[""])[0])
@@ -1016,7 +1149,9 @@ def make_handler(db):
                         raise ValueError("consent to terms is required")
                     if form.get("confirm_eligibility",[""])[0]!="1":
                         raise ValueError("eligibility confirmation required: "
-                                         "18 or over and residing in Japan")
+                                         "18 or over, regardless of country "
+                                         "of residence (excluding sanctioned/"
+                                         "legally or payment-restricted regions)")
                     if P.rate_limit_exceeded(db,"register_ip",self._client_ip(),
                                              10,3600,failures_only=False):
                         return self._send_error(429,"too many registrations; try again later",lang,session)
@@ -1074,11 +1209,14 @@ def make_handler(db):
                     pid=self._require_self(session,form)
                     if form.get("agree_purchase",[""])[0]!="1":
                         raise ValueError("consent to credit terms is required")
+                    if form.get("agree_immediate",[""])[0]!="1":
+                        raise ValueError("immediate provision consent "
+                                         "required (EU/UK withdrawal right)")
                     credits=int(form["credits"][0])
                     if credits not in P.PRICES:
                         raise ValueError("unknown credit pack")
                     P.record_consent(db,pid,["terms","privacy","credits"],
-                                     context="purchase")
+                                     context="purchase;purchase_immediate_consent")
                     import stripe_checkout as SC
                     url=SC.create_checkout_session(pid,credits)
                     return self._redirect(url)
@@ -1086,8 +1224,11 @@ def make_handler(db):
                     pid=self._require_self(session,form)
                     if form.get("agree_purchase",[""])[0]!="1":
                         raise ValueError("consent to credit terms is required")
+                    if form.get("agree_immediate",[""])[0]!="1":
+                        raise ValueError("immediate provision consent "
+                                         "required (EU/UK withdrawal right)")
                     P.record_consent(db,pid,["terms","privacy","credits"],
-                                     context="purchase")
+                                     context="purchase;purchase_immediate_consent")
                     result=P.checkout_test(db,pid,int(form["credits"][0]))
                     if is_json: return self._send(200,result)
                     return self._redirect(f"/mypage?lang={lang}")

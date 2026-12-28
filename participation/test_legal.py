@@ -57,7 +57,10 @@ class TestLegalPages(LegalBase):
         status, _, body = self.req("GET", "/terms?lang=en",
                                    headers={"Accept": "text/html"})
         self.assertEqual(status, 200)
-        self.assertIn("English summary", body)
+        # v1.4: full English text when TERMS_EN.md exists, otherwise
+        # the English summary + authoritative Japanese fallback.
+        self.assertTrue("English summary" in body
+                        or "reference translation" in body)
         self.assertIn("authoritative", body)
     def test_tokushoho_uses_disclosure_on_request(self):
         status, _, body = self.req("GET", "/legal", headers={"Accept": "text/html"})
@@ -110,13 +113,16 @@ class TestConsent(LegalBase):
         self.assertEqual(P.balance(self.db, pid), 0)
         status, _, _ = self.req(
             "POST", "/checkout-test",
-            json.dumps({"credits": 1, "csrf": csrf, "agree_purchase": "1"}),
+            json.dumps({"credits": 1, "csrf": csrf, "agree_purchase": "1",
+                        "agree_immediate": "1"}),
             {"Content-Type": "application/json", "Cookie": cookie})
         self.assertEqual(status, 200)
         self.assertEqual(P.balance(self.db, pid), 1)
         contexts = [r[0] for r in __import__("sqlite3").connect(self.db).execute(
             "SELECT context FROM consent_records WHERE participant_id=?", (pid,))]
-        self.assertIn("purchase", contexts)
+        self.assertTrue(any(c.startswith("purchase") and
+                            "purchase_immediate_consent" in c
+                            for c in contexts))
 
 class TestPasswordReset(LegalBase):
     def test_admin_issued_token_reset_flow(self):
@@ -172,10 +178,10 @@ class TestAttachmentValidation(LegalBase):
         self.assertIn("does not match", body)
 
 class TestVersion11(LegalBase):
-    # History: v1.2 until 2026-12-27; v1.3 clarifies contribution
-    # points (adopted research creator 10, refutation/evidence 1-3).
-    def test_legal_versions_are_1_3(self):
-        self.assertEqual(set(P.LEGAL_VERSIONS.values()), {"1.3"})
+    # History: v1.3 clarified contribution points; v1.4 (2026-12-27)
+    # is global availability (18+, worldwide excl. sanctioned regions).
+    def test_legal_versions_are_1_4(self):
+        self.assertEqual(set(P.LEGAL_VERSIONS.values()), {"1.4"})
 
     def test_user_with_only_1_0_consent_must_reconsent(self):
         import sqlite3
@@ -197,7 +203,7 @@ class TestVersion11(LegalBase):
                                    headers={"Accept": "text/html",
                                             "Cookie": cookie})
         self.assertEqual(status, 200)
-        self.assertIn("第1.3版", body)
+        self.assertIn("第1.4版", body)
         self.assertIn("confirm_eligibility", body)
         status, _, _ = self.req(
             "POST", "/consent",
@@ -208,7 +214,7 @@ class TestVersion11(LegalBase):
         self.assertEqual(status, 303)
         self.assertTrue(P.has_current_consent(self.db, pid))
         self.assertEqual(
-            P.consent_status(self.db, pid)["terms"]["agreed_version"], "1.3")
+            P.consent_status(self.db, pid)["terms"]["agreed_version"], "1.4")
 
 
 class TestEligibility(LegalBase):
@@ -230,7 +236,7 @@ class TestEligibility(LegalBase):
         contexts = [r[0] for r in sqlite3.connect(self.db).execute(
             "SELECT context FROM consent_records WHERE participant_id=?",
             (pid,))]
-        self.assertTrue(any("eligibility:age18+_japan_resident" in c
+        self.assertTrue(any("eligibility:age18+_worldwide_excl_sanctioned" in c
                             for c in contexts))
 
     def test_register_page_shows_eligibility_checkbox(self):
@@ -239,7 +245,8 @@ class TestEligibility(LegalBase):
         self.assertEqual(status, 200)
         self.assertIn("confirm_eligibility", body)
         self.assertIn("18歳以上", body)
-        self.assertIn("日本国内", body)
+        self.assertIn("居住国不問", body)
+        self.assertNotIn("日本国内に居住", body)
 
     def test_consent_without_eligibility_rejected(self):
         # OAuth first-time users land here without any consent record.
@@ -276,7 +283,8 @@ class TestPurchaseConfirm(LegalBase):
                        "期限を過ぎたクレジットは失効", "本サービス内でのみ利用できます", "発行日から160日間",
                        "利用者都合による返金は原則受け付けません", "二重決済",
                        "テスト環境のため、決済と一般公開は利用できません。実際の課金は行われません",
-                       'action="/checkout-test"', "agree_purchase"):
+                       'action="/checkout-test"', "agree_purchase",
+                       "agree_immediate", "撤回権を失う"):
             self.assertIn(needle, body)
         self.assertEqual(P.balance(self.db, pid), 0)
         # Confirming without consent is rejected.
@@ -291,7 +299,8 @@ class TestPurchaseConfirm(LegalBase):
         status, _, _ = self.req(
             "POST", "/checkout-test",
             urlencode({"csrf": csrf, "lang": "ja", "credits": "12",
-                       "agree_purchase": "1"}),
+                       "agree_purchase": "1",
+                       "agree_immediate": "1"}),
             {"Content-Type": "application/x-www-form-urlencoded",
              "Cookie": cookie})
         self.assertEqual(status, 303)

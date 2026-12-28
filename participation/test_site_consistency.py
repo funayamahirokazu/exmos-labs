@@ -24,7 +24,7 @@ class TestNotice(Base):
     def test_top_notice_ja(self):
         html = A.top_page(self.db, "ja", None)
         for s in ["無料の限定テスト運用", "本番決済は実施しておらず",
-                  "費用が発生しません", "18歳以上", "日本国内",
+                  "費用が発生しません", "18歳以上", "居住国不問", "制裁・法令・決済制限地域を除く",
                   "消失する可能性があります", "公開状態",
                   "招待・案内の対象を限定", "発行日から160日間"]:
             self.assertIn(s, html)
@@ -32,11 +32,12 @@ class TestNotice(Base):
     def test_top_notice_en(self):
         html = A.top_page(self.db, "en", None)
         for s in ["free limited test operation", "no fees are charged",
-                  "aged 18 or older in Japan", "may be lost",
+                  "aged 18 or over, regardless of country of residence",
+                  "sanctioned", "may be lost",
                   "publicly accessible", "160 days from issuance"]:
             self.assertIn(s, html)
     def test_credits_notice(self):
-        for lang, s in [("ja", "18歳以上"), ("en", "aged 18 or older")]:
+        for lang, s in [("ja", "18歳以上"), ("en", "aged 18 or over")]:
             self.assertIn(s, A.test_operation_notice(lang))
 
 class TestEmptyMessages(Base):

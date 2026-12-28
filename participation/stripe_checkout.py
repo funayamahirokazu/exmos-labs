@@ -9,6 +9,11 @@ Enabled only when ALL of the following are set in the environment:
   STRIPE_WEBHOOK_SECRET (so paid sessions can actually grant credits)
   EXMOS_PUBLIC_BASE_URL (e.g. https://exmos-labs-verify.onrender.com)
 
+Optional Stripe Managed Payments (global tax handling, 2026-12-27
+decision): only when EXMOS_STRIPE_MANAGED_PAYMENTS=1, the session is
+created with managed_payments[enabled]=true and the Stripe-Version
+2025-03-31.basil header. Default off: conventional checkout unchanged.
+
 The mock checkout (participation.checkout_test) is a separate path and is
 never used here. Credits are granted only by the signed webhook
 (stripe_webhook.handle_webhook_payload), keyed by metadata.participant_id
@@ -46,7 +51,16 @@ def missing_config(env=None):
     return missing
 
 
-def create_checkout_session(participant_id, credits, env=None, opener=None):
+MANAGED_PAYMENTS_API_VERSION = "2025-03-31.basil"
+
+
+def managed_payments_enabled(env=None):
+    env = os.environ if env is None else env
+    return env.get("EXMOS_STRIPE_MANAGED_PAYMENTS") == "1"
+
+
+def create_checkout_session(participant_id, credits, env=None, opener=None,
+                            immediate_consent=True):
     """Create a Stripe Checkout Session; return its hosted URL.
 
     Raises PermissionError if not fully configured (fail-closed) and
@@ -69,16 +83,25 @@ def create_checkout_session(participant_id, credits, env=None, opener=None):
         "client_reference_id": participant_id,
         "metadata[participant_id]": participant_id,
         "metadata[credits]": str(credits),
+        # Express consent to immediate provision / EU-UK withdrawal
+        # right loss, confirmed on the purchase screen (v1.4).
+        "metadata[immediate_consent]": "1" if immediate_consent else "0",
         "payment_intent_data[metadata][participant_id]": participant_id,
         "payment_intent_data[metadata][credits]": str(credits),
+        "payment_intent_data[metadata][immediate_consent]":
+            "1" if immediate_consent else "0",
         "success_url": base + "/mypage?checkout=success",
         "cancel_url": base + "/credits?checkout=cancelled",
     }
+    headers = {"Authorization": "Bearer " + env["STRIPE_SECRET_KEY"],
+               "Content-Type": "application/x-www-form-urlencoded"}
+    if managed_payments_enabled(env):
+        params["managed_payments[enabled]"] = "true"
+        headers["Stripe-Version"] = MANAGED_PAYMENTS_API_VERSION
     req = urllib.request.Request(
         "https://api.stripe.com/v1/checkout/sessions",
         data=urllib.parse.urlencode(params).encode(),
-        headers={"Authorization": "Bearer " + env["STRIPE_SECRET_KEY"],
-                 "Content-Type": "application/x-www-form-urlencoded"},
+        headers=headers,
         method="POST")
     open_fn = opener or urllib.request.urlopen
     with open_fn(req, timeout=30) as resp:

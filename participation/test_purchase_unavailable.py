@@ -85,7 +85,8 @@ class TestPurchaseUnavailable(unittest.TestCase):
                                       "credits": "1"}),
                 ("/checkout-test", {"csrf": csrf, "lang": "ja",
                                     "credits": "1",
-                                    "agree_purchase": "1"})]:
+                                    "agree_purchase": "1",
+                                    "agree_immediate": "1"})]:
             status, _, body = self.req(
                 "POST", path, urlencode(payload),
                 {"Content-Type": "application/x-www-form-urlencoded",

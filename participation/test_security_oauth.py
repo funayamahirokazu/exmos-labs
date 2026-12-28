@@ -236,7 +236,8 @@ class TestHttpSecurity(unittest.TestCase):
         self.assertEqual(P.balance(self.db, other), 0)
         status, _, body = self.req(
             "POST", "/checkout-test",
-            json.dumps({"credits": 1, "csrf": csrf, "agree_purchase": "1"}),
+            json.dumps({"credits": 1, "csrf": csrf, "agree_purchase": "1",
+                        "agree_immediate": "1"}),
             {"Content-Type": "application/json", "Cookie": cookie})
         self.assertEqual(status, 200)
         self.assertEqual(P.balance(self.db, pid), 1)
