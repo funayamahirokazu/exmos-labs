@@ -793,13 +793,14 @@ def make_handler(db):
                 elif u.path=="/ranking":
                     if not self._wants_html() and q.get("format",[""])[0]!="html":
                         return self._send(200,P.ranking(db))
+                    # Points shown as one total (2026-12-29, Funayama's
+                    # decision); per-reason history stays in the ledger.
                     rows="".join(f"<tr><td>{i+1}</td><td>{E(r['name'])}</td><td>{r['points']}</td>"
-                                 f"<td>{r.get('new_points',0)}</td><td>{r.get('legacy_points',0)}</td>"
                                  f"<td>{r['accepted']}</td></tr>"
                                  for i,r in enumerate(P.ranking(db)))
                     self._send(200,layout(lang,t(lang,"貢献ランキング","Ranking"),
                       f"<h1>{t(lang,'貢献ランキング','Contribution ranking')}</h1><p>{t(lang,'購入額による貢献度に関する優遇はありません。貢献度は、新規の研究項目を立てて採択された場合、また、重要な反証や証拠を示した人に与えられ、ランキングに反映されます。','Purchase amount never brings preferential treatment in contribution evaluation. Contribution is awarded when a new research item you start is adopted, and to those who present important refutations or evidence, and is reflected in the ranking.')}</p>"
-                      f"<div class=card><table><tr><th>#</th><th>{t(lang,'参加者','Participant')}</th><th>{t(lang,'ポイント合計','Total points')}</th><th>{t(lang,'新制度','New system')}</th><th>{t(lang,'旧制度','Legacy')}</th><th>{t(lang,'採用','Accepted')}</th></tr>{rows}</table></div>",session),"text/html")
+                      f"<div class=card><table><tr><th>#</th><th>{t(lang,'参加者','Participant')}</th><th>{t(lang,'ポイント合計','Total points')}</th><th>{t(lang,'採用','Accepted')}</th></tr>{rows}</table></div>",session),"text/html")
                 elif u.path=="/credits":
                     form=""
                     disabled="" if purchase_available() else " disabled"
@@ -897,8 +898,7 @@ def make_handler(db):
 <div class=card><h2>{t(lang,'クレジット残高','Credit balance')}</h2><p style="font-size:36px">{m['balance']}</p>
 <a class=btn href="/credits?lang={lang}">{t(lang,'クレジット案内','Credits')}</a></div>
 <div class=card><h2>{t(lang,'貢献ポイント','Contribution points')}</h2><p style="font-size:36px">{m['points_total']}</p>
-<p>{t(lang,'内訳','Breakdown')}: {t(lang,'新制度','New')} {m.get('new_points',0)} / {t(lang,'旧制度','Legacy')} {m.get('legacy_points',0)}<br>
-{t(lang,'ランキング','Rank')}: {m['my_rank'] or '-'}<br>{t(lang,'購入額による貢献度に関する優遇はありません。貢献度は、新規の研究項目を立てて採択された場合、また、重要な反証や証拠を示した人に与えられ、ランキングに反映されます。','Purchase amount never brings preferential treatment in contribution evaluation. Contribution is awarded when a new research item you start is adopted, and to those who present important refutations or evidence, and is reflected in the ranking.')}</p></div></section>
+<p>{t(lang,'ランキング','Rank')}: {m['my_rank'] or '-'}<br>{t(lang,'購入額による貢献度に関する優遇はありません。貢献度は、新規の研究項目を立てて採択された場合、また、重要な反証や証拠を示した人に与えられ、ランキングに反映されます。','Purchase amount never brings preferential treatment in contribution evaluation. Contribution is awarded when a new research item you start is adopted, and to those who present important refutations or evidence, and is reflected in the ranking.')}</p></div></section>
 <section class=card><h2>{t(lang,'通知','Notifications')}</h2><ul>{notif or '<li>-</li>'}</ul>
 <form method=post action="/notifications/read"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=lang value={lang}>
 <button class=btn>{t(lang,'既読にする','Mark read')}</button></form></section>

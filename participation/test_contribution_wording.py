@@ -47,6 +47,18 @@ class TestContributionWording(unittest.TestCase):
                      "/credits?lang=ja"):
             self.assertIn(JP, self.body(path), path)
 
+    def test_ranking_shows_single_total_not_new_legacy_split(self):
+        # 2026-12-29 (Funayama): display unified to total points;
+        # per-reason history is kept in the ledger, not split on screen.
+        ja = self.body("/ranking?lang=ja")
+        self.assertIn("ポイント合計", ja)
+        self.assertNotIn("新制度", ja)
+        self.assertNotIn("旧制度", ja)
+        en = self.body("/ranking?lang=en")
+        self.assertIn("Total points", en)
+        self.assertNotIn("New system", en)
+        self.assertNotIn(">Legacy<", en)
+
     def test_wording_on_public_screens_english(self):
         for path in ("/ranking?lang=en", "/credits?lang=en"):
             self.assertIn(EN, self.body(path), path)
