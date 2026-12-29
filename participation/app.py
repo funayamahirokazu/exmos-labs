@@ -64,6 +64,76 @@ def lang_of(q, path=""):
 def t(lang, ja, en): return en if lang=="en" else ja
 def status_label(s,lang): return STATUS.get(s,(s,s))[1 if lang=="en" else 0]
 
+# ---- Human-readable history labels (mypage, 2026-12-29) ----
+# Raw ledger rows (ids, reason codes, ISO timestamps) are internal;
+# the page shows plain sentences in Japanese/English instead.
+from datetime import datetime, timedelta, timezone
+def fmt_date(iso, lang):
+    try:
+        dt=datetime.fromisoformat(str(iso).replace("Z","+00:00"))
+        if dt.tzinfo is None: dt=dt.replace(tzinfo=timezone.utc)
+        dt=dt.astimezone(timezone(timedelta(hours=9)))
+    except Exception:
+        return ""
+    if lang=="en":
+        return dt.strftime("%b %-d, %Y")
+    return f"{dt.year}年{dt.month}月{dt.day}日"
+PAYMENT_STATUS={"paid":("支払い済み","Paid"),"paid_test":("テスト購入","Test purchase"),
+ "refunded":("返金済み","Refunded"),"pending":("支払い待ち","Pending"),
+ "failed":("支払い失敗","Payment failed")}
+def purchase_history_items(lang,payments):
+    items=[]
+    for x in payments:
+        st=PAYMENT_STATUS.get(x.get("status"),("処理中","Processing"))[1 if lang=="en" else 0]
+        date=fmt_date(x.get("created_at"),lang)
+        if lang=="en":
+            items.append(f"<li>{E(date)} — {x['credits']} credit{'s' if x['credits']!=1 else ''} for ¥{x['amount_jpy']:,} ({E(st)})</li>")
+        else:
+            items.append(f"<li>{E(date)} {x['amount_jpy']:,}円で{x['credits']}クレジット購入（{E(st)}）</li>")
+    return "".join(items)
+CREDIT_REASON=[
+ ("stripe:",("購入","Purchase")),("purchase_test",("テスト購入","Test purchase")),
+ ("test_grant",("テスト付与","Test grant")),("welcome_grant",("新規参加者の無料付与","Welcome credit")),
+ ("contribution:",("貢献付与（新規研究に値する投稿の採択）","Contribution grant (adopted new-research post)")),
+ ("proposal:",("研究項目の作成","Starting a research item")),
+ ("refund:",("返金による取消し","Cancelled by refund")),
+ ("revoke:",("運営による取消し","Revoked by the operator"))]
+def credit_history_items(lang,ledger):
+    items=[]
+    for x in ledger:
+        reason=str(x.get("reason") or "")
+        label=next((v for k,v in CREDIT_REASON if reason.startswith(k)),
+                   ("クレジットの増減","Credit change"))[1 if lang=="en" else 0]
+        sign="+" if x["delta"]>0 else ""
+        date=fmt_date(x.get("created_at"),lang)
+        exp=fmt_date(x.get("expires_at"),lang) if x.get("expires_at") else ""
+        if lang=="en":
+            tail=f", expires {exp}" if exp and x["delta"]>0 else ""
+            items.append(f"<li>{E(date)} — {sign}{x['delta']} credit{'s' if abs(x['delta'])!=1 else ''} ({E(label)}{E(tail)})</li>")
+        else:
+            tail=f"、有効期限{exp}" if exp and x["delta"]>0 else ""
+            items.append(f"<li>{E(date)} {sign}{x['delta']}クレジット（{E(label)}{E(tail)}）</li>")
+    return "".join(items)
+POINT_REASON=[
+ ("contribution:research_adopted",("立てた研究項目の採択","Your research item was adopted")),
+ ("accepted",("立てた研究項目の採択","Your research item was adopted")),
+ ("contribution:refutation",("重要な反証の採択","Adopted refutation")),
+ ("contribution:evidence",("信頼できる証拠の採択","Adopted evidence"))]
+def point_history_items(lang,points):
+    items=[]
+    for x in points:
+        reason=str(x.get("reason") or "")
+        label=next((v for k,v in POINT_REASON if reason.startswith(k)),
+                   ("貢献ポイント","Contribution points"))[1 if lang=="en" else 0]
+        date=fmt_date(x.get("created_at"),lang)
+        if lang=="en":
+            items.append(f"<li>{E(date)} — +{x['points']} pt ({E(label)})</li>")
+        else:
+            items.append(f"<li>{E(date)} +{x['points']}ポイント（{E(label)}）</li>")
+    return "".join(items)
+LOT_KIND={"purchase":("購入","Purchase"),"contribution":("貢献付与","Contribution grant"),
+ "test_grant":("テスト付与","Test grant"),"welcome":("新規参加者の無料付与","Welcome credit")}
+
 def purchase_enabled():
     """Credit purchase/checkout is unavailable during the free limited test
     operation. It stays off unless EXMOS_PURCHASE_ENABLED=1 is set in the
@@ -901,9 +971,8 @@ def make_handler(db):
                     contrib="".join(f"<li>[{E(c['category_label'])}] <a href=\"/research/{c['proposal_id']}?lang={lang}\">{E(c['research_title'])}</a>: {E(c['body'][:160])}</li>"
                                     for c in m["contributions"])
                     lots="".join(
-                        f"<li>{E(t(lang,'購入','Purchase') if lot['kind']=='purchase' else t(lang,'貢献付与','Contribution grant') if lot['kind']=='contribution' else lot['kind'])}"
-                        f": {lot['remaining']}/{lot['amount']} · {t(lang,'期限','Expires')} {E(lot['expires_at'][:10])}"
-                        f" · {t(lang,'由来','Source')} {E(lot['source_id'])}</li>"
+                        f"<li>{E(LOT_KIND.get(lot['kind'],('付与','Grant'))[1 if lang=='en' else 0])}"
+                        f": {lot['remaining']}/{lot['amount']} · {t(lang,'有効期限','Expires')} {E(fmt_date(lot['expires_at'],lang))}</li>"
                         for lot in m.get("credit_lots",[]))
                     evals="".join(
                         f"<li>{E(EVAL_LABEL.get(e['category'],(e['category'],e['category']))[1 if lang=='en' else 0])}: "
@@ -929,9 +998,9 @@ def make_handler(db):
 <section class=card><h2>{t(lang,'貢献評価履歴','Contribution evaluations')}</h2><ul>{evals or '<li>-</li>'}</ul></section>
 <section class=card><h2>{t(lang,'自分が立てた研究項目','My research')}</h2>{research_cards(m['my_research'],lang)}</section>
 <section class=card><h2>{t(lang,'議論参加・貢献履歴','Discussion / contribution history')}</h2><ul>{contrib or '<li>-</li>'}</ul></section>
-<section class=card><h2>{t(lang,'購入履歴','Purchases')}</h2>{('<pre>'+E(json.dumps(m['payments'],ensure_ascii=False,indent=2))+'</pre>') if m['payments'] else '<p class=meta>-</p>'}
-<h2>{t(lang,'クレジット消費・付与履歴','Credit history')}</h2>{('<pre>'+E(json.dumps(m['credit_ledger'],ensure_ascii=False,indent=2))+'</pre>') if m['credit_ledger'] else '<p class=meta>-</p>'}
-<h2>{t(lang,'ポイント履歴','Point history')}</h2>{('<pre>'+E(json.dumps(m['points'],ensure_ascii=False,indent=2))+'</pre>') if m['points'] else '<p class=meta>-</p>'}</section>
+<section class=card><h2>{t(lang,'購入履歴','Purchases')}</h2><ul>{purchase_history_items(lang,m['payments']) or '<li>-</li>'}</ul>
+<h2>{t(lang,'クレジット消費・付与履歴','Credit history')}</h2><ul>{credit_history_items(lang,m['credit_ledger']) or '<li>-</li>'}</ul>
+<h2>{t(lang,'ポイント履歴','Point history')}</h2><ul>{point_history_items(lang,m['points']) or '<li>-</li>'}</ul></section>
 <section class=card><h2>{t(lang,'連携済み外部アカウント','Linked external accounts')}</h2>
 <ul>{''.join(f"<li>{E(x['provider'])}: {E(x['email'])}</li>" for x in P.linked_providers(db,session["id"])) or '<li>-</li>'}</ul>
 {''.join(f'<a class=btn alt href="/auth/{pr}?lang={lang}">{t(lang,pr+"を連携する","Link "+pr)}</a>' for pr in ("google","github") if P.oauth_enabled(pr))}
