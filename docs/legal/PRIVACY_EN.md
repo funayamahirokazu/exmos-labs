@@ -1,8 +1,8 @@
 # ExMOS Labs Privacy Policy
 
-- Version: 1.4
+- Version: 1.5
 - Enacted: December 22, 2026
-- Revised: December 27, 2026
+- Revised: December 29, 2026
 - The Japanese text of this Policy is the authoritative original. This English version is a reference translation of the full text; in the event of any discrepancy, the Japanese original prevails.
 
 ## 1. Information Collected
@@ -63,10 +63,10 @@ The Operator endeavors to prevent leakage, loss, and damage of information throu
 1. Participants may request disclosure, correction, addition, deletion, suspension of use, suspension of provision to third parties, and the like with respect to their own personal information.
 2. Request procedure and contact point: Requests to exercise rights should be sent by email (funayamahirokazu0326@gmail.com), specifying the type and subject of the request. The Operator will verify identity, respond without delay in accordance with laws and regulations, and notify the result. Where it cannot comply, it will notify the reason.
 3. Rights of overseas Participants: Where the General Data Protection Regulation of the European Union (EU) and the United Kingdom (GDPR/UK GDPR) or other personal information protection laws of the country or region of residence apply, Participants may have rights under those laws, such as access (disclosure), rectification, erasure (the right to be forgotten), restriction of processing, data portability, objection to processing, and withdrawal of consent. Such requests are also accepted at the email contact point in the preceding item and will be handled within the period prescribed by applicable laws and regulations. Participants may have the right to lodge a complaint with the supervisory authority of their country or region of residence.
-4. Relationship with the research ledger: Posts and review records recorded in the research ledger are in principle retained to ensure reproducibility and provenance of research. However, for portions that constitute personal information, measures such as deletion, making non-public, or anonymization into a form that does not identify the individual will be considered and handled in accordance with laws and regulations. Where the body of a post itself is a research record, the record may be retained in anonymized form.
+4. Withdrawal and deletion of personal records: Withdrawal begins with the Participant's own request for deletion of their personal records (Article 12 of the Terms). Upon such a request and identity verification, the account and records identifying the individual are deleted. Posts and review records in the research ledger are in principle retained with the author's name and other identifiers anonymized, to ensure reproducibility, provenance, and the verifiability of refutations. Where a post contains information identifying an individual, that portion is deleted or anonymized.
 
 ## 11. Retention Periods
-1. Account information: Retained while the account exists and deleted after withdrawal once the period required by laws and regulations has elapsed.
+1. Account information: Retained while the account exists; after withdrawal by a personal-record deletion request, deleted promptly once identity verification and processing are complete. Transaction records required by law follow item 2.
 2. Transaction records (payment, refunds, Credit history, etc.): Retained for the period required by laws and regulations.
 3. Posts and review records: Retained in the research ledger as research records. Handling of portions that constitute personal information is governed by Section 10, item 4.
 4. Usage information (login attempts, access records, etc.): Retained for the period necessary for purposes such as prevention of improper use.
@@ -78,7 +78,7 @@ The Service is intended for persons aged 18 or older (regardless of country of r
 This Policy may be revised in response to changes in laws and regulations or service content. For important changes, the content of the change, the reason, the effective date, and the method of notification will be specified and announced on the Service.
 
 ## Supplementary Provisions
-This Policy takes effect on December 22, 2026. Version 1.4 takes effect on December 27, 2026.
+This Policy takes effect on December 22, 2026. Version 1.4 takes effect on December 27, 2026. Version 1.5 takes effect on December 29, 2026.
 
 ## Revision History
 - Version 1.0: Enacted December 22, 2026.
@@ -86,3 +86,4 @@ This Policy takes effect on December 22, 2026. Version 1.4 takes effect on Decem
 - Version 1.2: Revised December 22, 2026. Version unification accompanying changes to the Credit system (160-day validity period; refunds in principle not accepted).
 - Version 1.3: Revised December 27, 2026. Version unification accompanying clarification of the Contribution Points system (Terms of Service and Credit Terms). No substantive change to the body text.
 - Version 1.4: Revised December 27, 2026. Global availability (eligible users changed to persons aged 18 or older regardless of country of residence, excluding countries and regions where use is not permitted due to laws and regulations, sanctions, or restrictions imposed by payment service providers; clarification of transfer outside the country of personal information of overseas Participants, the email contact point for rights requests under GDPR/UK GDPR and the like and the possibility of lodging a complaint with a supervisory authority, and handling of information by Stripe (Link) where Stripe Managed Payments is used; existing statements concerning transmission to external AI are maintained). The English version was changed from a summary to a full-text reference translation.
+- Version 1.5: Revised December 29, 2026. Withdrawal now begins with a request for deletion of personal records; clarified the line between deleting the account and identifying records and retaining research records in anonymized form (corresponding to Terms version 1.6).

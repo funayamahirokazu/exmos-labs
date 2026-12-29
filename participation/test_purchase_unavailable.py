@@ -93,7 +93,7 @@ class TestPurchaseUnavailable(unittest.TestCase):
                  "Cookie": cookie})
             self.assertEqual(status, 503, path)
             self.assertIn("まだご利用いただけません", body)
-        self.assertEqual(P.balance(self.db, pid), 0)
+        self.assertEqual(P.balance(self.db, pid), 1)  # welcome credit only
 
     def test_confirm_page_notice_and_disabled(self):
         cookie, csrf, pid = self.login_cookie()

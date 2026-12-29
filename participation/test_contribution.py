@@ -23,7 +23,7 @@ class TestContribution(unittest.TestCase):
         self.assertEqual(P.balance(self.db, self.pid), 1)  # discussion: no charge
         before = len(P.list_research(self.db, "all"))
         result = P.run_review(self.db, self.prop,
-                              gemini_transport=lambda p: "判定: 可決")
+                              gemini_transport=lambda p: "判定: 可決\n新規研究: 可決\n反証: 可決\n証拠: 可決")
         adopted = [c for c in result["contributions"]
                    if c["category"] == "new_research" and c["verdict"] == "accepted"]
         self.assertEqual(len(adopted), 1)
@@ -36,7 +36,7 @@ class TestContribution(unittest.TestCase):
         # Adoption is an evaluation only: no thread auto-created.
         self.assertEqual(len(P.list_research(self.db, "all")), before)
         # Re-review must not grant twice.
-        P.run_review(self.db, self.prop, gemini_transport=lambda p: "判定: 可決")
+        P.run_review(self.db, self.prop, gemini_transport=lambda p: "判定: 可決\n新規研究: 可決\n反証: 可決\n証拠: 可決")
         self.assertEqual(P.balance(self.db, self.pid), 2)
         lots = P.credit_lots(self.db, self.pid)
         self.assertEqual({l["kind"] for l in lots}, {"purchase", "contribution"})
@@ -57,7 +57,7 @@ class TestContribution(unittest.TestCase):
 
     def test_granted_credit_alone_enables_launch(self):
         post = P.add_post(self.db, self.pid, self.prop, "hypothesis", NEW_RESEARCH)
-        P.run_review(self.db, self.prop, gemini_transport=lambda p: "判定: 可決")
+        P.run_review(self.db, self.prop, gemini_transport=lambda p: "判定: 可決\n新規研究: 可決\n反証: 可決\n証拠: 可決")
         # Spend the purchased credit first (earliest expiry), leaving the grant.
         P.create_research(self.db, self.pid, "研究1", problem="x")
         self.assertEqual(P.balance(self.db, self.pid), 1)
@@ -70,7 +70,7 @@ class TestContribution(unittest.TestCase):
         P.add_post(self.db, self.pid, self.prop, "refutation", body,
                    evidence_url="https://example.com/refutation", important=True)
         result = P.run_review(self.db, self.prop,
-                              gemini_transport=lambda p: "判定: 可決")
+                              gemini_transport=lambda p: "判定: 可決\n新規研究: 可決\n反証: 可決\n証拠: 可決")
         by_cat = {c["category"]: c for c in result["contributions"]}
         self.assertEqual(by_cat["refutation"]["verdict"], "accepted")
         self.assertTrue(1 <= by_cat["refutation"]["points"] <= 3)
@@ -121,7 +121,7 @@ class TestContribution(unittest.TestCase):
         # 2026-12-27 decision: adopted new research item -> creator 10
         # points, reflected in ranking; re-review never awards twice.
         result = P.run_review(self.db, self.prop,
-                              gemini_transport=lambda p: "判定: 可決")
+                              gemini_transport=lambda p: "判定: 可決\n新規研究: 可決\n反証: 可決\n証拠: 可決")
         self.assertEqual(result["status"], "accepted")
         self.assertTrue(result["adopted_points"]["granted"])
         self.assertEqual(result["adopted_points"]["points"], 10)
@@ -130,7 +130,7 @@ class TestContribution(unittest.TestCase):
                           owner["legacy_points"], owner["accepted"]),
                          (10, 10, 0, 1))
         again = P.run_review(self.db, self.prop,
-                             gemini_transport=lambda p: "判定: 可決")
+                             gemini_transport=lambda p: "判定: 可決\n新規研究: 可決\n反証: 可決\n証拠: 可決")
         self.assertFalse(again["adopted_points"]["granted"])
         direct = P.grant_research_adopted_points(self.db, self.prop)
         self.assertFalse(direct["granted"])

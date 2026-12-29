@@ -68,7 +68,10 @@ class HttpBase(unittest.TestCase):
 
 class TestWordingAndVersions(unittest.TestCase):
     def test_versions_1_4(self):
-        self.assertEqual(set(P.LEGAL_VERSIONS.values()), {"1.4"})
+        # v1.6 terms/v1.5 privacy (2026-12-29): withdrawal deletion request.
+        self.assertEqual(P.LEGAL_VERSIONS,
+                         {"terms": "1.7", "privacy": "1.5",
+                          "tokushoho": "1.4", "credits": "1.6"})
 
     def test_no_japan_only_wording(self):
         for lang in ("ja", "en"):
@@ -86,7 +89,9 @@ class TestWordingAndVersions(unittest.TestCase):
 
     def test_english_summaries_v14_worldwide(self):
         for key, text in A.LEGAL_SUMMARY_EN.items():
-            self.assertIn("v1.4", text, key)
+            self.assertIn({"terms": "v1.7", "privacy": "v1.5",
+                           "credits/terms": "v1.6"}.get(key, "v1.4"),
+                          text, key)
             self.assertNotIn("residing in Japan", text, key)
         self.assertIn("worldwide", A.LEGAL_SUMMARY_EN["terms"])
         self.assertIn("Managed Payments", A.LEGAL_SUMMARY_EN["legal"])
@@ -100,7 +105,7 @@ class TestEnglishLegalPage(unittest.TestCase):
                 # No EN files: summary + Japanese fallback.
                 body = A.legal_page("en", "terms", None)
                 self.assertIn("English summary", body)
-                self.assertIn("v1.4", body)
+                self.assertIn("v1.7", body)
                 # EN file present: full English text shown.
                 with open(os.path.join(d, "TERMS_EN.md"), "w",
                           encoding="utf-8") as f:
@@ -140,14 +145,14 @@ class TestImmediateConsent(HttpBase):
             {"Content-Type": "application/json", "Cookie": cookie})
         self.assertEqual(status, 400)
         self.assertIn("immediate", body)
-        self.assertEqual(P.balance(self.db, pid), 0)
+        self.assertEqual(P.balance(self.db, pid), 1)  # welcome credit
         status, _, _ = self.req(
             "POST", "/checkout-test",
             json.dumps({"credits": 1, "csrf": csrf,
                         "agree_purchase": "1", "agree_immediate": "1"}),
             {"Content-Type": "application/json", "Cookie": cookie})
         self.assertEqual(status, 200)
-        self.assertEqual(P.balance(self.db, pid), 1)
+        self.assertEqual(P.balance(self.db, pid), 2)  # welcome + purchased
         contexts = [r[0] for r in sqlite3.connect(self.db).execute(
             "SELECT context FROM consent_records WHERE participant_id=?",
             (pid,))]

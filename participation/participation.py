@@ -41,8 +41,23 @@ PRICES = {1: 500, 12: 5000}  # credits -> JPY
 # Overseas registration is free; English full legal texts added.
 # Contribution system (10 points etc.) unchanged. Existing users
 # re-consent via the existing gate on next login to protected pages.
-LEGAL_VERSIONS = {"terms": "1.4", "privacy": "1.4",
-                  "tokushoho": "1.4", "credits": "1.4"}
+# v1.5 (2026-12-29, Funayama's decision): discussion posting requires
+# only a past credit grant history (purchase or grant, any lot), not a
+# current balance of 1+. Starting research still consumes 1 credit and
+# needs balance. Terms/credits bumped to 1.5; privacy/tokushoho stay 1.4.
+# v1.7 terms / v1.6 credits (2026-12-29, Mos's judgment under
+# Funayama's delegation): review described as rule check + precedent
+# check + external AI (not "AI 3-party panel"); contribution points no
+# longer from self-declared importance or length; AI posts evaluated
+# like human posts with reviewer-independence guard; one free welcome
+# credit for new human participants, recorded in the terms.
+# v1.6 terms / v1.5 privacy (2026-12-29, Funayama's decision):
+# withdrawal begins with a personal-record deletion request by email;
+# after identity verification an admin deletes the account and
+# identifying records; research posts/review records stay anonymized
+# for provenance and refutation verifiability. No auto-deletion.
+LEGAL_VERSIONS = {"terms": "1.7", "privacy": "1.5",
+                  "tokushoho": "1.4", "credits": "1.6"}
 CREDIT_VALID_DAYS = 160  # newly issued lots only; existing lots unchanged
 # Review deadlines are postponed until participation grows (Funayama,
 # 2026-12-22): threads stay in discussion and never move to review,
@@ -416,9 +431,66 @@ def grant_test_credit(db,pid,amount=1,reason="限定テスト運用"):
     finally: con.close()
 
 
+def _normalized_email(email):
+    """Normalize for duplicate welcome-grant detection: strip +tag and,
+    for Gmail, dots in the local part. Not an identity proof."""
+    email=(email or "").strip().lower()
+    if "@" not in email: return email
+    local,domain=email.rsplit("@",1)
+    local=local.split("+",1)[0]
+    if domain in ("gmail.com","googlemail.com"):
+        local=local.replace(".",""); domain="gmail.com"
+    return f"{local}@{domain}"
+
+def grant_welcome_credit(db,pid):
+    """One free welcome credit for a new human participant
+    (2026-12-29, Mos's judgment; terms v1.7 / credits v1.6).
+    Idempotent per participant and per normalized email, so duplicate
+    accounts with +tag/dot variants do not multiply the grant. The
+    grant history also enables discussion posting. 160-day expiry,
+    non-transferable, not redeemable; revocable if abused."""
+    init(db); con=mh.connect(db)
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        row=con.execute("SELECT email,COALESCE(participant_type,'human') "
+                        "FROM participants WHERE id=? AND status='active'",
+                        (pid,)).fetchone()
+        if not row or row[1]!="human":
+            con.commit(); return {"granted":False,"reason":"not a human participant"}
+        if con.execute("SELECT 1 FROM credit_lots WHERE participant_id=? "
+                       "AND source_type='welcome'",(pid,)).fetchone():
+            con.commit(); return {"granted":False,"reason":"already granted"}
+        norm=_normalized_email(row[0])
+        others=con.execute("SELECT p.email FROM credit_lots l JOIN "
+                           "participants p ON p.id=l.participant_id "
+                           "WHERE l.source_type='welcome'").fetchall()
+        if any(_normalized_email(e)==norm for (e,) in others):
+            con.commit()
+            return {"granted":False,"reason":"welcome credit already granted for this email"}
+        expires=(datetime.now(timezone.utc)
+                 +timedelta(days=CREDIT_VALID_DAYS)).isoformat()
+        ledger_id=uid()
+        con.execute("INSERT INTO credit_ledger VALUES (?,?,?,?,?,?)",
+                    (ledger_id,pid,1,"welcome_grant",expires,now()))
+        lot_id=_insert_lot(con,pid,"welcome",1,expires,"welcome",pid,ledger_id)
+        con.execute("INSERT INTO notifications(id,participant_id,proposal_id,"
+                    "kind,message,created_at) VALUES (?,?,?,?,?,?)",
+                    (uid(),pid,"","welcome_credit_granted",
+                     "新規参加者への無料クレジットを1付与しました"
+                     f"（有効期限: 発行日から{CREDIT_VALID_DAYS}日）。"
+                     "議論への投稿と研究項目の作成に使えます。",now()))
+        con.commit()
+        return {"granted":True,"lot_id":lot_id,"expires_at":expires,
+                "balance":balance(db,pid)}
+    except Exception:
+        con.rollback(); raise
+    finally: con.close()
+
+
 # ---- AI research participants (2026-12-22, participation philosophy) ----
 # AI agents join as research participants, distinguished from humans.
-# Same discussion condition as humans (balance>=1, posting consumes
+# Same discussion condition as humans (past credit grant history,
+# posting consumes
 # nothing); the operator grants 1 test credit so no purchase is needed
 # and no preferential treatment arises from purchase amount, holdings,
 # participation form, or the participant who raised the AI. Posts go
@@ -459,7 +531,7 @@ def create_ai_participant(db, name, model, framework="", owner="",
             con.commit()
     finally:
         con.close()
-    if balance(db,pid)<1:
+    if not has_credit_history(db,pid):
         grant_test_credit(db,pid,1,reason="AI研究参加")
     info=participant(db,pid)
     return {"participant_id":pid,"name":name,"participant_type":"ai",
@@ -469,7 +541,7 @@ def create_ai_participant(db, name, model, framework="", owner="",
 def add_ai_post(db, pid, prop_id, category, body, conditions="",
                 evidence_url="", parent_id="", quote_post_id=""):
     """Post as an AI participant with full provenance. Stricter rate
-    limit than humans (spam prevention); same balance condition and
+    limit than humans (spam prevention); same discussion condition and
     same contribution evaluation as human posts."""
     info=participant(db,pid)
     if not info or info.get("participant_type")!="ai":
@@ -615,6 +687,24 @@ def balance(db, pid):
     init(db); con = mh.connect(db)
     value = _balance_con(con, pid); con.close(); return value
 
+def _has_credit_history_con(con, pid):
+    """True if the participant was ever granted credits (purchase or
+    grant, any lot / positive ledger entry), regardless of current
+    balance, consumption, or expiry (2026-12-29 decision)."""
+    return bool(con.execute(
+        "SELECT 1 FROM credit_lots WHERE participant_id=? AND amount>0 "
+        "UNION SELECT 1 FROM credit_ledger WHERE participant_id=? "
+        "AND delta>0 LIMIT 1",(pid,pid)).fetchone())
+
+def has_credit_history(db, pid):
+    init(db); con = mh.connect(db)
+    value = _has_credit_history_con(con, pid); con.close(); return value
+
+def can_discuss(db, pid):
+    """Discussion posting condition: any past credit grant history.
+    Balance may be 0 (e.g. after starting research with 1 credit)."""
+    return has_credit_history(db, pid)
+
 def checkout_test(db, pid, credits):
     """Test-mode mock checkout (Stripe test environment stand-in).
     Production payment stays disabled until legal/security review + approval."""
@@ -711,7 +801,9 @@ def submit_proposal(db, pid, title, body, public_consent=False, idempotency_key=
                            public_consent=public_consent,
                            idempotency_key=idempotency_key)
 
-# ---- AI-3 reviewers (independent; none sees purchase history) ----
+# ---- Reviewers: rule check + precedent check + external AI ----
+# (independent of each other; none sees purchase history. Described
+# to participants by this actual composition, not as an "AI panel".)
 def review_rule_checker(title, body):
     text = title + body
     lower = text.lower()
@@ -823,9 +915,9 @@ def run_review(db, prop_id, gemini_transport=None):
     if accepts >= 2: status = "accepted"
     elif accepts == 1 and abstains: status = "hold"
     else: status = "rejected"
-    reason = {"accepted":"AI3者合議で2者以上が可決",
+    reason = {"accepted":"審査（ルール検査・先行記録検査・外部AI）で2者以上が可決",
               "hold":"可決1者かつ棄権があり、追加証拠・議論を待って保留",
-              "rejected":"AI3者合議で可決が過半数に達しなかった"}[status]
+              "rejected":"審査（ルール検査・先行記録検査・外部AI）で可決が過半数に達しなかった"}[status]
     for r in reviewers:
         con.execute("INSERT INTO reviews VALUES (?,?,?,?,?,?,?,?)",
                     (uid(), prop_id, r["reviewer"], json.dumps(r["scores"], ensure_ascii=False),
@@ -844,7 +936,7 @@ def run_review(db, prop_id, gemini_transport=None):
                     else {"granted":False,"points":0})
     contributions=evaluate_contributions(db, prop_id, gemini_transport=gemini_transport)
     mh.add_memory(db, "decision", f"提案審査 {prop_id}: {status}",
-                  f"AI3者合議: 可決{accepts}/3。題名: {title}",
+                  f"審査（ルール検査・先行記録検査・外部AI）: 可決{accepts}/3。題名: {title}",
                   "participation", source="participation.run_review", confidence=0.9)
     sync_research_to_memory(db, prop_id, "review")
     return {"proposal_id": prop_id, "status": status, "accepts": accepts,
@@ -875,7 +967,7 @@ def request_re_review(db, prop_id, reason, pid=None):
 def _ranking_uncached(db):
     init(db); con = mh.connect(db)
     rows = con.execute("""
-      SELECT p.id,p.name,
+      SELECT p.id,p.name,COALESCE(p.participant_type,'human'),
         COALESCE((SELECT SUM(points) FROM points_ledger
                   WHERE participant_id=p.id AND reason='accepted'),0),
         COALESCE((SELECT COUNT(DISTINCT proposal_id) FROM points_ledger
@@ -885,11 +977,19 @@ def _ranking_uncached(db):
                   WHERE participant_id=p.id AND reason<>'accepted'),0),
         COALESCE((SELECT COUNT(*) FROM contribution_evaluations
                   WHERE participant_id=p.id AND verdict='accepted'),0)
-      FROM participants p""").fetchall()
+      FROM participants p
+      WHERE p.status='active' AND p.id<>'exmos-seed'
+        AND COALESCE(p.name,'') NOT LIKE '%テスト%'
+        AND COALESCE(p.name,'') NOT LIKE '%点検%'
+        AND LOWER(COALESCE(p.name,'')) NOT LIKE '%test%'""").fetchall()
     con.close()
-    out=[{"participant_id":r[0],"name":r[1],"points":r[2]+r[4],
-          "legacy_points":r[2],"new_points":r[4],
-          "accepted":r[3]+r[5],"adopted_contributions":r[5]} for r in rows]
+    # Ranking excludes seed/test/inspection accounts (2026-12-29) and
+    # carries the human/AI distinction for display.
+    out=[{"participant_id":r[0],"name":r[1],
+          "participant_type":"ai" if r[2]=="ai" else "human",
+          "points":r[3]+r[5],
+          "legacy_points":r[3],"new_points":r[5],
+          "accepted":r[4]+r[6],"adopted_contributions":r[6]} for r in rows]
     out.sort(key=lambda x:(-x["points"],x["name"] or ""))
     return out
 
@@ -1183,9 +1283,10 @@ def session_participant(db, token):
       WHERE s.token_hash=? AND s.expires_at>? AND p.status='active'""",
       (_token_hash(token),now())).fetchone()
     if not row: con.close(); return None
-    bal=_balance_con(con,row[0]); con.close()
+    bal=_balance_con(con,row[0])
+    discuss=_has_credit_history_con(con,row[0]); con.close()
     return {"id":row[0],"name":row[1],"email":row[2],"lang":row[3],
-            "csrf_hash":row[4],"balance":bal}
+            "csrf_hash":row[4],"balance":bal,"can_discuss":discuss}
 
 def verify_csrf(session, csrf):
     return bool(session and csrf and hmac.compare_digest(session["csrf_hash"],_token_hash(csrf)))
@@ -1203,9 +1304,11 @@ def participant(db, pid):
                     "COALESCE(ai_framework,''),COALESCE(ai_owner,'') "
                     "FROM participants WHERE id=?",(pid,)).fetchone()
     if not row: con.close(); return None
-    bal=_balance_con(con,pid); con.close()
+    bal=_balance_con(con,pid)
+    discuss=_has_credit_history_con(con,pid); con.close()
     return {"id":row[0],"name":row[1],"email":row[2],"lang":row[3],
             "status":row[4],"warning":row[5] or "","balance":bal,
+            "can_discuss":discuss,
             "participant_type":row[6] or "human","ai_model":row[7] or "",
             "ai_framework":row[8] or "","ai_owner":row[9] or ""}
 
@@ -1338,7 +1441,8 @@ def add_post(db, pid, prop_id, category, body, parent_id="", quote_post_id="",
              evidence_url="", attachment=None, important=False,
              author_type="human", author_label="", ai_model="",
              ai_conditions="", verification_status=""):
-    """Discussion post. Requires balance>=1 but never consumes credit.
+    """Discussion post. Requires a past credit grant history (balance
+    may be 0) and never consumes credit.
     AI posts must record model name and run conditions (provenance);
     they are evaluated by evidence/reproducibility/falsifiability,
     never trusted unconditionally."""
@@ -1357,7 +1461,8 @@ def add_post(db, pid, prop_id, category, body, parent_id="", quote_post_id="",
         con.execute("BEGIN IMMEDIATE")
         row=con.execute("SELECT public_consent FROM proposals WHERE id=?",(prop_id,)).fetchone()
         if not row or not row[0]: raise ValueError("research not found")
-        if _balance_con(con,pid)<1: raise ValueError("credit balance required to discuss")
+        if not _has_credit_history_con(con,pid):
+            raise ValueError("credit grant history required to discuss")
         for ref in (parent_id,quote_post_id):
             if ref and not con.execute("SELECT 1 FROM discussion_posts WHERE id=? AND proposal_id=?",
                                        (ref,prop_id)).fetchone():
@@ -1438,7 +1543,13 @@ CONTRIBUTION_CATEGORIES = {
 }
 
 def _contribution_scores(post):
-    """Deterministic rubric. Returns {category: (candidate, points, reason)}."""
+    """Deterministic candidate rubric. Returns {category: (candidate,
+    points, reason)}. Points never come from the poster's own
+    "important" flag, body length, or keywords (2026-12-29): they come
+    from the category itself plus verifiable attachments (evidence
+    present, target quoted/replied to, file attached). Whether the
+    contribution is actually valid is judged by the external AI
+    reviewer, whose rejection vetoes the award."""
     body=post["body"] or ""; cat=post["category"]
     has_evidence=bool(post.get("evidence_url") or post.get("attachment_path"))
     out={}
@@ -1453,20 +1564,15 @@ def _contribution_scores(post):
         "独立した問い・仮説として検証可能な具体性がある" if cand else
         "新規研究としての独立性・具体性が不足")
     if cat=="refutation":
-        pts=1+(1 if has_evidence or len(body)>=150 else 0)+\
-            (1 if post.get("important") or len(body)>=300 or
-             any(w in body for w in ["決定的","棄却","反例"]) or
-             any(w in lower for w in ["decisive","counterexample",
-                                       "refutes","falsifies"]) else 0)
+        targeted=bool(post.get("parent_id") or post.get("quote_post_id"))
+        pts=1+(1 if has_evidence else 0)+(1 if has_evidence and targeted else 0)
         out["refutation"]=(len(body)>=30,min(3,pts),
             "対象仮説への具体的反証として評価")
     else:
         out["refutation"]=(False,0,"反証カテゴリの投稿ではない")
     if cat=="evidence" or has_evidence:
         pts=1+(1 if has_evidence else 0)+\
-            (1 if post.get("important") or len(body)>=300 or "再現" in body
-             or any(w in lower for w in ["replication","reproduced",
-                                         "reproducible"]) else 0)
+            (1 if post.get("attachment_path") else 0)
         out["evidence"]=((has_evidence or len(body)>=80),min(3,pts),
             "出典・証拠の提示として評価")
     else:
@@ -1510,14 +1616,20 @@ def _gemini_contribution(post, transport):
     return verdicts, text[:1000], masked
 
 def evaluate_contributions(db, prop_id, gemini_transport=None, review_batch_id=None):
-    """AI-3 panel evaluates each human post in 3 independent categories.
-    Adopted new-research posts grant 1 credit (idempotent per post, no
-    automatic thread creation). Refutation/evidence grant 1-3 points each,
-    max 6 per post. Reviewers never see purchase history."""
+    """Review (rule check + precedent check + external AI) evaluates
+    each human and AI post in 3 independent categories, on the same
+    terms (2026-12-29). Adopted new-research posts grant 1 credit
+    (idempotent per post, no automatic thread creation).
+    Refutation/evidence grant 1-3 points each, max 6 per post. The
+    external AI reviewer's rejection vetoes an award and its
+    abstention holds it, so mechanical candidate flags alone never
+    award points. If the post was authored by the same model family
+    as the external reviewer, that reviewer abstains (no self-scoring).
+    Reviewers never see purchase history."""
     init(db); batch=review_batch_id or uid()
     item=get_research(db,prop_id,include_private=True)
     if not item: raise ValueError("research not found")
-    posts=[p for p in item["posts"] if p["author_type"]=="human" and p["participant_id"]]
+    posts=[p for p in item["posts"] if p["author_type"] in ("human","ai") and p["participant_id"]]
     bodies={}
     for p in posts: bodies.setdefault(p["body"].strip(),[]).append(p["id"])
     results=[]
@@ -1526,7 +1638,8 @@ def evaluate_contributions(db, prop_id, gemini_transport=None, review_batch_id=N
         duplicate=len(bodies.get(post["body"].strip(),[]))>1
         gemini={"new_research":"abstain","refutation":"abstain","evidence":"abstain"}
         gemini_text=""; pii_masked=0
-        if any(v[0] for v in scores.values()) and not duplicate:
+        self_review = "gemini" in (post.get("ai_model") or "").lower()
+        if any(v[0] for v in scores.values()) and not duplicate and not self_review:
             try:
                 gemini,gemini_text,pii_masked=_gemini_contribution(post,gemini_transport)
                 gemini_text+=f"\n[個人情報マスキング: {pii_masked}件を置換して外部AIへ送信]"
@@ -1538,10 +1651,12 @@ def evaluate_contributions(db, prop_id, gemini_transport=None, review_batch_id=N
             precedent="reject" if duplicate else ("accept" if candidate else "reject")
             votes={"rule_checker":rule,"precedent_checker":precedent,
                    "gemini":gemini[category]}
-            accepts=sum(1 for v in votes.values() if v=="accept")
-            abstains=sum(1 for v in votes.values() if v=="abstain")
-            if accepts>=2: verdict="accepted"
-            elif accepts==1 and abstains: verdict="hold"
+            # External-AI veto (2026-12-29): candidate flags from the
+            # rule/precedent checks alone never award. Rejection
+            # rejects; abstention (incl. self-review guard) holds.
+            if not candidate or duplicate: verdict="rejected"
+            elif gemini[category]=="accept": verdict="accepted"
+            elif gemini[category]=="abstain": verdict="hold"
             else: verdict="rejected"
             awarded=0; granted=0
             con=mh.connect(db)
@@ -1840,7 +1955,7 @@ def start_review(db, prop_id, gemini_transport=None, force=False, at=None):
     recipients={item["participant_id"]} | {p["participant_id"] for p in item["posts"] if p["participant_id"]}
     for pid in recipients:
         notify(db,pid,prop_id,"review_start",
-               f"研究「{item['title']}」のAI3者合議審査を開始します。")
+               f"研究「{item['title']}」の審査（ルール検査・先行記録検査・外部AI）を開始します。")
     result=run_review(db,prop_id,gemini_transport=gemini_transport)
     result["started"]=True; result["lifecycle"]=life; result["notified"]=len(recipients)
     return result

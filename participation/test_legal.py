@@ -42,13 +42,14 @@ class LegalBase(unittest.TestCase):
 
 class TestLegalPages(LegalBase):
     def test_pages_render_with_version_and_footer_links(self):
-        for path, needle in [("/terms", "利用規約"), ("/privacy", "プライバシーポリシー"),
-                             ("/legal", "特定商取引法に基づく表示"),
-                             ("/credits/terms", "クレジット規約")]:
+        for path, needle, doc in [("/terms", "利用規約", "terms"),
+                             ("/privacy", "プライバシーポリシー", "privacy"),
+                             ("/legal", "特定商取引法に基づく表示", "tokushoho"),
+                             ("/credits/terms", "クレジット規約", "credits")]:
             status, _, body = self.req("GET", path, headers={"Accept": "text/html"})
             self.assertEqual(status, 200, path)
             self.assertIn(needle, body)
-            self.assertIn(f"第{P.LEGAL_VERSIONS['terms']}版", body)
+            self.assertIn(f"第{P.LEGAL_VERSIONS[doc]}版", body)
             self.assertIn("2026年12月22日", body)
         status, _, body = self.req("GET", "/", headers={"Accept": "text/html"})
         for href in ("/terms", "/privacy", "/legal", "/credits/terms"):
@@ -110,14 +111,14 @@ class TestConsent(LegalBase):
             json.dumps({"credits": 1, "csrf": csrf}),
             {"Content-Type": "application/json", "Cookie": cookie})
         self.assertEqual(status, 400)
-        self.assertEqual(P.balance(self.db, pid), 0)
+        self.assertEqual(P.balance(self.db, pid), 1)  # welcome credit only
         status, _, _ = self.req(
             "POST", "/checkout-test",
             json.dumps({"credits": 1, "csrf": csrf, "agree_purchase": "1",
                         "agree_immediate": "1"}),
             {"Content-Type": "application/json", "Cookie": cookie})
         self.assertEqual(status, 200)
-        self.assertEqual(P.balance(self.db, pid), 1)
+        self.assertEqual(P.balance(self.db, pid), 2)  # welcome + purchased
         contexts = [r[0] for r in __import__("sqlite3").connect(self.db).execute(
             "SELECT context FROM consent_records WHERE participant_id=?", (pid,))]
         self.assertTrue(any(c.startswith("purchase") and
@@ -181,7 +182,11 @@ class TestVersion11(LegalBase):
     # History: v1.3 clarified contribution points; v1.4 (2026-12-27)
     # is global availability (18+, worldwide excl. sanctioned regions).
     def test_legal_versions_are_1_4(self):
-        self.assertEqual(set(P.LEGAL_VERSIONS.values()), {"1.4"})
+        # v1.5 terms/credits (discussion); v1.6 terms/v1.5 privacy
+        # (2026-12-29): withdrawal = personal-record deletion request.
+        self.assertEqual(P.LEGAL_VERSIONS,
+                         {"terms": "1.7", "privacy": "1.5",
+                          "tokushoho": "1.4", "credits": "1.6"})
 
     def test_user_with_only_1_0_consent_must_reconsent(self):
         import sqlite3
@@ -203,7 +208,7 @@ class TestVersion11(LegalBase):
                                    headers={"Accept": "text/html",
                                             "Cookie": cookie})
         self.assertEqual(status, 200)
-        self.assertIn("第1.4版", body)
+        self.assertIn("第1.7版", body)
         self.assertIn("confirm_eligibility", body)
         status, _, _ = self.req(
             "POST", "/consent",
@@ -214,7 +219,7 @@ class TestVersion11(LegalBase):
         self.assertEqual(status, 303)
         self.assertTrue(P.has_current_consent(self.db, pid))
         self.assertEqual(
-            P.consent_status(self.db, pid)["terms"]["agreed_version"], "1.4")
+            P.consent_status(self.db, pid)["terms"]["agreed_version"], "1.7")
 
 
 class TestEligibility(LegalBase):
@@ -286,7 +291,7 @@ class TestPurchaseConfirm(LegalBase):
                        'action="/checkout-test"', "agree_purchase",
                        "agree_immediate", "撤回権を失う"):
             self.assertIn(needle, body)
-        self.assertEqual(P.balance(self.db, pid), 0)
+        self.assertEqual(P.balance(self.db, pid), 1)  # welcome credit
         # Confirming without consent is rejected.
         status, _, _ = self.req(
             "POST", "/checkout-test",
@@ -294,7 +299,7 @@ class TestPurchaseConfirm(LegalBase):
             {"Content-Type": "application/x-www-form-urlencoded",
              "Cookie": cookie})
         self.assertEqual(status, 400)
-        self.assertEqual(P.balance(self.db, pid), 0)
+        self.assertEqual(P.balance(self.db, pid), 1)  # welcome credit only
         # With consent the existing checkout-test processing runs.
         status, _, _ = self.req(
             "POST", "/checkout-test",
@@ -304,7 +309,7 @@ class TestPurchaseConfirm(LegalBase):
             {"Content-Type": "application/x-www-form-urlencoded",
              "Cookie": cookie})
         self.assertEqual(status, 303)
-        self.assertEqual(P.balance(self.db, pid), 12)
+        self.assertEqual(P.balance(self.db, pid), 13)  # welcome + 12 purchased
 
     def test_confirm_rejects_unknown_pack_and_anonymous(self):
         cookie, csrf, pid = self.login_cookie()

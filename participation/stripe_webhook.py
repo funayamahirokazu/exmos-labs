@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Stripe webhook handler.
 
-- checkout.session.completed: grant credits (idempotent by session id).
+- checkout.session.completed / async_payment_succeeded: grant credits
+  by purchase metadata (idempotent by session id); a paid session that
+  cannot be granted is recorded and notified, never dropped silently.
 - charge.refunded: revoke the unused portion of the purchased lot in
   proportion to the refunded amount. Used credits are never clawed back
   into a negative balance; any shortfall is recorded for the admin.
@@ -63,22 +65,78 @@ def _admin_record(con, pid, kind, message):
     con.execute("INSERT INTO notifications VALUES (?,?,?,?,?,0,?)",
                 (P.uid(), pid, "", kind, message, P.now()))
 
+def _record_checkout_failure(db, event, session, pid, reason):
+    """A paid session we cannot grant must never vanish silently
+    (2026-12-29): record the event and notify admin + participant."""
+    P.init(db); con = mh.connect(db)
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        _record_event(con, event, session.get("id",""), pid or "",
+                      f"checkout grant failed: {reason}")
+        if pid and P.participant(db, pid):
+            _admin_record(con, pid, "admin_checkout_grant_failed",
+                          f"決済完了後のクレジット付与に失敗しました: "
+                          f"session={session.get('id','')} 理由={reason}。"
+                          f"管理者の確認・手動付与が必要です。")
+            _admin_record(con, pid, "checkout_grant_failed",
+                          "お支払いは完了していますが、クレジットの付与処理で"
+                          "問題が発生しました。運営者が確認して付与します。"
+                          "重ねて購入しないでください。")
+        con.commit()
+    except Exception:
+        con.rollback(); raise
+    finally:
+        con.close()
+    return {"handled": False, "reason": reason, "recorded": True}
+
 def _handle_checkout(db, event):
     session = event["data"]["object"]
     if session.get("payment_status") != "paid":
         return {"handled": False, "reason": "not paid"}
     metadata = session.get("metadata") or {}
     pid = metadata.get("participant_id") or session.get("client_reference_id")
-    credits = PRICE_TO_CREDITS.get(session.get("amount_total"))
-    if not pid or not credits:
-        return {"handled": False, "reason": "missing participant or unknown amount"}
-    if session.get("currency") not in (None, "jpy"):
-        return {"handled": False, "reason": "unexpected currency"}
+    # Credits come from the purchase metadata first (2026-12-29): tax,
+    # currency conversion, coupons or price changes may shift the
+    # charged total, and a paid session must still grant. The amount
+    # map is only a fallback when metadata carries no credit count.
     declared = metadata.get("credits")
-    if declared not in (None, "", str(credits)):
-        return {"handled": False, "reason": "credits metadata mismatch"}
+    credits = None
+    if declared not in (None, ""):
+        try:
+            declared_int = int(declared)
+        except (TypeError, ValueError):
+            declared_int = None
+        if declared_int in PRICE_TO_CREDITS.values():
+            credits = declared_int
+    if credits is None:
+        credits = PRICE_TO_CREDITS.get(session.get("amount_total"))
+    if not pid:
+        return _record_checkout_failure(db, event, session, pid,
+                                        "missing participant")
+    if not credits:
+        return _record_checkout_failure(
+            db, event, session, pid,
+            f"unknown credits (metadata={declared!r}, "
+            f"amount_total={session.get('amount_total')!r})")
+    if session.get("currency") not in (None, "jpy"):
+        return _record_checkout_failure(db, event, session, pid,
+                                        "unexpected currency")
     if not P.participant(db, pid):
-        return {"handled": False, "reason": "unknown participant"}
+        return _record_checkout_failure(db, event, session, pid,
+                                        "unknown participant")
+    amount = session.get("amount_total")
+    expected = {v: k for k, v in PRICE_TO_CREDITS.items()}[credits]
+    # Sanity bound: tax/conversion shifts are small. A total wildly
+    # off the list price (e.g. metadata 12 credits but 500 yen paid)
+    # is recorded and notified instead of granted.
+    if amount is not None and not (expected * 0.5 <= amount <= expected * 2):
+        return _record_checkout_failure(
+            db, event, session, pid,
+            f"amount_total {amount} far from list {expected} "
+            f"for {credits} credits")
+    amount_note = ("" if amount == expected else
+                   f" (amount_total={amount} differs from list {expected}; "
+                   f"granted by metadata credits)")
     P.init(db); con = mh.connect(db)
     try:
         con.execute("BEGIN IMMEDIATE")
@@ -87,7 +145,7 @@ def _handle_checkout(db, event):
             con.commit(); return {"handled": True, "duplicate": True}
         con.execute("INSERT INTO payments(id,participant_id,credits,amount_jpy,"
                     "provider,status,created_at,payment_intent) VALUES (?,?,?,?,?,?,?,?)",
-                    (session["id"], pid, credits, session["amount_total"], "stripe",
+                    (session["id"], pid, credits, amount or expected, "stripe",
                      "paid", P.now(), session.get("payment_intent") or ""))
         from datetime import datetime, timezone, timedelta
         expires = (datetime.now(timezone.utc) + timedelta(days=P.CREDIT_VALID_DAYS)).isoformat()
@@ -96,7 +154,14 @@ def _handle_checkout(db, event):
                     (ledger_id, pid, credits, f"stripe:{session['id']}", expires, P.now()))
         P._insert_lot(con, pid, "purchase", credits, expires, "purchase",
                       session["id"], ledger_id)
-        _record_event(con, event, session["id"], pid, f"granted {credits} credits")
+        _record_event(con, event, session["id"], pid,
+                      f"granted {credits} credits{amount_note}")
+        if amount_note:
+            _admin_record(con, pid, "admin_checkout_amount_differs",
+                          f"決済総額が定価と異なりますが、購入内容に基づき"
+                          f"{credits}クレジットを付与しました: "
+                          f"session={session['id']} 総額={amount}円 "
+                          f"定価={expected}円。税・換算等の内訳を確認してください。")
         con.commit()
     except Exception:
         con.rollback(); raise
@@ -220,7 +285,8 @@ def _handle_dispute(db, event):
 
 def handle_event(db, event):
     etype = event.get("type")
-    if etype == "checkout.session.completed":
+    if etype in ("checkout.session.completed",
+                 "checkout.session.async_payment_succeeded"):
         return _handle_checkout(db, event)
     if etype == "charge.refunded":
         return _handle_refund(db, event)

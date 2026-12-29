@@ -138,7 +138,7 @@ class TestHttpE2E(unittest.TestCase):
             self.assertEqual(status,303)
         items=P.list_research(self.db,"all"); self.assertEqual(len(items),1)
         prop=items[0]["id"]
-        pid=items[0]["participant_id"]; self.assertEqual(P.balance(self.db,pid),11)
+        pid=items[0]["participant_id"]; self.assertEqual(P.balance(self.db,pid),12)  # welcome+12-1
         # free anonymous reading + XSS escaped
         status,_,body=self.req("GET",f"/research/{prop}",headers={"Accept":"text/html"})
         self.assertEqual(status,200); self.assertNotIn("<script>x</script>",body)
@@ -148,7 +148,7 @@ class TestHttpE2E(unittest.TestCase):
             urlencode({"csrf":csrf,"lang":"ja","category":"refutation","body":"反証します",
                        "evidence_url":"https://example.com"}),
             {"Content-Type":"application/x-www-form-urlencoded","Cookie":cookie})
-        self.assertEqual(status,303); self.assertEqual(P.balance(self.db,pid),11)
+        self.assertEqual(status,303); self.assertEqual(P.balance(self.db,pid),12)
         # pages
         for path in ["/research?lang=en","/ledger","/ranking","/credits","/mypage","/login","/register"]:
             status,_,body=self.req("GET",path,headers={"Accept":"text/html","Cookie":cookie})

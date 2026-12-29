@@ -240,7 +240,7 @@ class TestHttpSecurity(unittest.TestCase):
                         "agree_immediate": "1"}),
             {"Content-Type": "application/json", "Cookie": cookie})
         self.assertEqual(status, 200)
-        self.assertEqual(P.balance(self.db, pid), 1)
+        self.assertEqual(P.balance(self.db, pid), 2)  # welcome + purchased
 
     def test_admin_disabled_then_requires_token(self):
         status, _, body = self.req("GET", "/admin")
@@ -284,6 +284,10 @@ class TestHttpSecurity(unittest.TestCase):
                                       headers={"Accept": "text/html"})
         self.assertEqual(headers.get("X-Frame-Options"), "DENY")
         self.assertIn("frame-ancestors 'none'",
+                      headers.get("Content-Security-Policy", ""))
+        # Checkout POST redirects to Stripe; CSP must allow it or the
+        # browser silently blocks the purchase button (2026-12-29).
+        self.assertIn("form-action 'self' https://checkout.stripe.com",
                       headers.get("Content-Security-Policy", ""))
 
 if __name__ == "__main__":
