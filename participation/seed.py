@@ -19,7 +19,9 @@ import participation as P
 SEED_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed_parts")
 SEED_PARTICIPANT_ID = "exmos-seed"
 SEED_PARTICIPANT_NAME = "ExMOS Labs（初期研究）"
-# Initial threads stay in discussion; they are not auto-reviewed/completed.
+# Initial threads follow the same review-entry condition as every
+# other thread (2026-12-29: 50+ posts and 7 days without a post);
+# entry never auto-runs a review.
 DISCUSSION_ENDS_AT = "2027-12-22T00:00:00+00:00"
 SEED_CREATED_AT = "2026-12-22T16:38:00+09:00"
 # Research-05 originally described Exp-006 as not yet conducted; it was

@@ -173,12 +173,17 @@ def test_operation_notice(lang):
       f'<li>{t(lang,"この検証サイト自体は公開状態です。「限定」とは、招待・案内の対象を限定する意味であり、正式運用ではありません。","This test site itself is publicly accessible. \u201cLimited\u201d means invitations and announcements are limited; this is not the official launch.")}</li>'
       f'</ul></section>')
 
-def deadline_postponed_notice(lang):
-    """Shown while review deadlines are postponed until participation
-    grows (default). Existing deadline data is kept, not deleted."""
-    if not P.review_deadline_postponed(): return ""
-    return t(lang,"審査期限は参加者が増えるまで先送り中です（議論は継続します）。",
-             "Review deadlines are postponed until participation grows (discussion continues).")
+def deadline_postponed_notice(lang,item=None):
+    """Review-entry condition (Funayama's decision, 2026-12-29):
+    a thread enters review at 50+ posts after 7 days without a
+    post; the ten initial research threads follow the same
+    condition. The old calendar deadlines stay postponed until
+    participation grows. Existing deadline data is kept."""
+    if item is not None and item.get("review_entered"):
+        return t(lang,"審査入りしています（投稿50件以上・最後の投稿から7日間投稿なし。審査開始待ちです）。",
+                 "This thread has entered review (50+ posts and 7 days without a post; awaiting review start).")
+    return t(lang,"審査入り条件：投稿が50件以上となり、最後の投稿から7日間投稿がない場合に審査入りします（初期研究10本も同じ条件です。それまでは議論が継続します）。",
+             "Review entry: a thread enters review once it has 50 or more posts and no post for 7 days since the last post (the ten initial research threads follow the same condition; discussion continues until then).")
 
 def card_brand_notice(lang):
     """JCB/Diners/Discover acceptance is temporarily suspended
@@ -187,10 +192,10 @@ def card_brand_notice(lang):
     return (f'<p class=small>{t(lang,"現在、JCB・ダイナースクラブ・ディスカバーカードでのお支払いは一時停止中です。他のカードをご利用ください。","JCB, Diners Club, and Discover cards are temporarily unavailable. Please use another card.")}</p>')
 
 def review_postponement_note(lang):
-    """While review deadlines are postponed, points/grant credits are
-    evaluated retroactively when review resumes (fix pack A1)."""
-    if not P.review_deadline_postponed(): return ""
-    return (f'<p class=small>{t(lang,"審査期限は参加者が増えるまで先送り中です。貢献ポイントと付与クレジットは、審査再開時にそれまでの投稿へ遡って評価・付与されます。","Review deadlines are postponed until participation grows. Contribution points and grant credits will be evaluated retroactively for posts made so far when review resumes.")}</p>')
+    """Review entry (2026-12-29): before entry no points/grant
+    credits arise; after entry they are evaluated retroactively
+    for the posts so far (fix pack A1, kept)."""
+    return (f'<p class=small>{t(lang,"審査は、投稿が50件以上となり最後の投稿から7日間投稿がない場合に審査入りします（初期研究10本も同じ条件です）。審査入り前は貢献ポイント・付与クレジットは発生せず、審査入り後の審査でそれまでの投稿へ遡って評価・付与されます。","A thread enters review once it has 50 or more posts and no post for 7 days since the last post (the ten initial research threads follow the same condition). No contribution points or grant credits arise before review entry; after entry, they are evaluated retroactively for the posts made so far.")}</p>')
 
 def layout(lang,title,body,session=None):
     other="en" if lang=="ja" else "ja"
@@ -244,12 +249,12 @@ def research_cards(items,lang,filter_name="discussing",query=""):
         summary=(x["problem"] or x["body"])[:180]
         # Collapsed by default: only the title is visible until tapped.
         out.append(f"""<details class="card fold"><summary>{E(x['title'])}</summary>
-<div class=fold-body><span class=badge>{E(status_label(x['status'],lang))}</span>
+<div class=fold-body><span class=badge>{E(status_label(x['status'],lang))}</span>{('<span class=badge>'+t(lang,'審査入り（審査開始待ち）','Entered review (awaiting start)')+'</span>') if x.get('review_entered') else ''}
 <p>{E(summary)}</p>
 <p class=meta>{t(lang,'提案者','Proposer')}: {E(x['participant'])} · {t(lang,'参加人数','Participants')}: {x['participant_count']}
 · {t(lang,'投稿数','Posts')}: {x['post_count']} · {t(lang,'最終更新','Updated')}: {E(x['last_activity'][:16].replace('T',' '))}
 · {t(lang,'審査','Review')}: {E(status_label(x['status'],lang))}</p>
-{('<p class=meta>'+deadline_postponed_notice(lang)+'</p>') if x['status']=='submitted' and deadline_postponed_notice(lang) else ''}
+{('<p class=meta>'+deadline_postponed_notice(lang,x)+'</p>') if x['status']=='submitted' else ''}
 <a class=btn href="/research/{x['id']}?lang={lang}">{t(lang,'スレッドを開く','Open thread')}</a></div></details>""")
     return "".join(out)
 
@@ -390,14 +395,14 @@ def thread_page(db,lang,session,csrf,item,q):
     related=P.related_research(db,item["id"])
     mem=P.related_memories(db,item["id"])
     body=f"""<p><a href="/research?lang={lang}">← {t(lang,'研究一覧','Research list')}</a></p>
-<article class=card><span class=badge>{E(status_label(item['status'],lang))}</span><h1>{E(item['title'])}</h1>
+<article class=card><span class=badge>{E(status_label(item['status'],lang))}</span>{('<span class=badge>'+t(lang,'審査入り（審査開始待ち）','Entered review (awaiting start)')+'</span>') if item.get('review_entered') else ''}<h1>{E(item['title'])}</h1>
 <p>{E(item['problem'] or item['body'])}</p>
 <dl><dt>{t(lang,'仮説・考え','Hypothesis')}</dt><dd>{E(item['hypothesis'])}</dd>
 <dt>{t(lang,'根拠となる体験・知識・資料','Grounds')}</dt><dd>{E(item['grounds'])}</dd>
 <dt>{t(lang,'何を明らかにしたいか','Goal')}</dt><dd>{E(item['goal'])}</dd>
 <dt>{t(lang,'検証・反証してほしいこと','Please verify / refute')}</dt><dd>{E(item['verification_request'])}</dd></dl>
 <p class=meta>{t(lang,'提案者','Proposer')}: {E(item['participant'])} · {t(lang,'作成','Created')}: {E(item['created_at'][:16].replace('T',' '))}
-· {t(lang,'議論期間','Discussion until')}: {E((item['discussion_ends_at'] or '')[:16].replace('T',' '))}{('（'+deadline_postponed_notice(lang)+'）') if item['status']=='submitted' and deadline_postponed_notice(lang) else ''}
+· {t(lang,'議論期間','Discussion until')}: {E((item['discussion_ends_at'] or '')[:16].replace('T',' '))}{('（'+deadline_postponed_notice(lang,item)+'）') if item['status']=='submitted' else ''}
 · {t(lang,'参加人数','Participants')}: {item['participant_count']} · {t(lang,'投稿数','Posts')}: {item['post_count']}</p>
 {('<p><strong>'+t(lang,'審査理由','Review reason')+':</strong> '+E(item['review_reason'])+'</p>') if item.get('review_reason') else ''}
 {('<p class=meta>'+t(lang,'由来の研究','Origin research')+f': <a href="/research/{E(item["origin_proposal_id"])}?lang={lang}">{E(item["origin_proposal_id"])}</a>'
@@ -488,10 +493,10 @@ LEGAL_DOCS_EN = {"terms": "TERMS_EN.md", "privacy": "PRIVACY_EN.md",
 LEGAL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "..", "docs", "legal")
 LEGAL_SUMMARY_EN = {
- "terms": "Summary (v1.7): ExMOS Labs is a joint human-AI research platform open worldwide to people aged 18 or over, regardless of country of residence (excluding sanctioned regions and regions restricted by law or payment availability). Reading is free; discussion requires a past credit grant history, purchased or granted (balance may be 0; posting is free); starting research costs 1 credit (JPY 500, valid 160 days from issuance; prices are in Japanese yen). Credits are non-transferable and not redeemable. Claims by humans and AI alike are judged by evidence, reproducibility, and falsifiability; the proposer may object to an AI review and request one re-review. Posts are not used to train AI models. Contribution points (10 to the creator of an adopted new research item; 1-3 each for important refutations/evidence, for human and AI posts alike) are reflected in the ranking, and purchase amount never brings preferential treatment. Review is by rule check, precedent check, and external AI. New human participants receive 1 free credit once. Withdrawal begins with a personal-record deletion request by email from your registered address; after identity verification an administrator deletes your account and identifying records, while research posts and review records are retained with your name anonymized for provenance and refutation verifiability. No investment, profit-sharing, or research outcome is guaranteed.",
+ "terms": "Summary (v1.8): ExMOS Labs is a joint human-AI research platform open worldwide to people aged 18 or over, regardless of country of residence (excluding sanctioned regions and regions restricted by law or payment availability). Reading is free; discussion requires a past credit grant history, purchased or granted (balance may be 0; posting is free); starting research costs 1 credit (JPY 500, valid 160 days from issuance; prices are in Japanese yen). Credits are non-transferable and not redeemable. Claims by humans and AI alike are judged by evidence, reproducibility, and falsifiability; the proposer may object to an AI review and request one re-review. Posts are not used to train AI models. Contribution points (10 to the creator of an adopted new research item; 1-3 each for important refutations/evidence, for human and AI posts alike) are reflected in the ranking, and purchase amount never brings preferential treatment. A thread enters review once it has 50 or more posts and no post for 7 days since the last post (the ten initial research threads follow the same condition); no points or grant credits arise before entry, and after entry they are evaluated retroactively. Review is by rule check, precedent check, and external AI. New human participants receive 1 free credit once. Withdrawal begins with a personal-record deletion request by email from your registered address; after identity verification an administrator deletes your account and identifying records, while research posts and review records are retained with your name anonymized for provenance and refutation verifiability. No investment, profit-sharing, or research outcome is guaranteed.",
  "privacy": "Summary (v1.5): We collect account, posting, review, credit, and technical data to run the platform, which is open worldwide to people aged 18 or over (excluding sanctioned or otherwise restricted regions). Posts may be sent to external AI services (e.g. Google Gemini) for review and may be processed abroad; personal-information patterns (email, phone, card-like numbers) are masked before sending, and posts are not used to train AI models. Do not post personal or confidential information. Google/GitHub login data is used for authentication. Cookies are used only for sessions and CSRF protection. Withdrawal begins with a personal-record deletion request; your account and identifying records are deleted after identity verification, while research records are retained anonymized.",
  "legal": "Summary (v1.4): Seller ExMOS Labs (Hirokazu Funayama), for customers aged 18 or over regardless of country of residence (excluding sanctioned regions and regions restricted by law or payment availability). Prices are in Japanese yen and include Japanese tax: 1 credit JPY 500, 12 credits JPY 5,000, valid 160 days from issuance; where Stripe Managed Payments is used, Stripe (Link) acts as merchant of record and handles indirect taxes for the destination country. Credits are issued immediately after payment is confirmed; by consenting to immediate provision at purchase, EU/UK consumers acknowledge losing their withdrawal right. Refunds for user convenience are in principle not accepted; exceptions (duplicate charges, billing errors, payment-processing faults, operator-caused inability to provide the service, cases required by law) are handled individually. Address and phone number are disclosed without delay upon request by email.",
- "credits/terms": "Summary (v1.6): Purchased and granted credits are managed in lots, valid 160 days from issuance, non-transferable, not redeemable for cash, and usable only to start research threads within ExMOS; a past credit grant history (purchased or granted) enables discussion posting even with a balance of 0. Prices are in Japanese yen. Credits are issued and become usable immediately after payment; at purchase you expressly consent to immediate provision of this digital content and acknowledge that EU/UK withdrawal rights are lost. Refunds for user convenience are in principle not accepted, with individually handled exceptions (duplicate charges, billing errors, payment faults, operator responsibility, legal requirements). New human participants receive 1 free welcome credit once (160-day validity). The 1 credit granted for an adopted new-research post is for starting that research, with no points at post-adoption time. Contribution points (10 to the creator of an adopted new research item; 1-3 each for important refutations/evidence) are separate, reflected in the ranking, and cannot be converted to credits. Purchase amount never brings preferential treatment in contribution evaluation."}
+ "credits/terms": "Summary (v1.7): Purchased and granted credits are managed in lots, valid 160 days from issuance, non-transferable, not redeemable for cash, and usable only to start research threads within ExMOS; a past credit grant history (purchased or granted) enables discussion posting even with a balance of 0. Prices are in Japanese yen. Credits are issued and become usable immediately after payment; at purchase you expressly consent to immediate provision of this digital content and acknowledge that EU/UK withdrawal rights are lost. Refunds for user convenience are in principle not accepted, with individually handled exceptions (duplicate charges, billing errors, payment faults, operator responsibility, legal requirements). New human participants receive 1 free welcome credit once (160-day validity). The 1 credit granted for an adopted new-research post is for starting that research, with no points at post-adoption time. Contribution points (10 to the creator of an adopted new research item; 1-3 each for important refutations/evidence) are separate, reflected in the ranking, and cannot be converted to credits. Purchase amount never brings preferential treatment in contribution evaluation. Points and grant credits arise only after a thread enters review (50 or more posts and 7 days without a post; the ten initial research threads follow the same condition) and are then evaluated retroactively."}
 
 def _md_to_html(md):
     out, in_list, in_table = [], False, False

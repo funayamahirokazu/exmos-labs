@@ -56,16 +56,70 @@ PRICES = {1: 500, 12: 5000}  # credits -> JPY
 # after identity verification an admin deletes the account and
 # identifying records; research posts/review records stay anonymized
 # for provenance and refutation verifiability. No auto-deletion.
-LEGAL_VERSIONS = {"terms": "1.7", "privacy": "1.5",
-                  "tokushoho": "1.4", "credits": "1.6"}
+# v1.8 terms / v1.7 credits (2026-12-29, Funayama's decision): a
+# thread enters review once it has 50+ posts and no post for 7 days
+# since the last post; the ten initial research threads follow the
+# same condition. Before review entry no contribution points or
+# grant credits arise; after entry the existing review flow
+# evaluates earlier posts retroactively.
+LEGAL_VERSIONS = {"terms": "1.8", "privacy": "1.5",
+                  "tokushoho": "1.4", "credits": "1.7"}
 CREDIT_VALID_DAYS = 160  # newly issued lots only; existing lots unchanged
-# Review deadlines are postponed until participation grows (Funayama,
-# 2026-12-22): threads stay in discussion and never move to review,
-# completion, or rejection automatically. Set
-# EXMOS_REVIEW_DEADLINE_POSTPONED=0 to resume the normal deadlines
-# (7-day discussion, 72h idle candidate, day-14 review). Resuming is
-# Funayama's decision; do not resume automatically. Admin manual
-# actions (extend/reopen/hold/forced review) work either way.
+# Review entry (Funayama's decision, 2026-12-29): a thread enters
+# review ("審査入り") once it has at least 50 posts and no post has
+# been made for 7 days since the last post. The ten initial
+# research threads follow the same condition; there is no special
+# case for seed threads. Until entry, no contribution points or
+# grant credits arise; after entry, the existing review flow
+# (rule check + precedent check + external AI, started manually by
+# an admin via start_review) evaluates the posts so far
+# retroactively. Entry alone never runs a review automatically.
+# If posting resumes before the review starts, the idle clock
+# resets and the thread is back in discussion until the condition
+# is met again.
+REVIEW_ENTRY_POST_COUNT = 50
+REVIEW_ENTRY_IDLE_DAYS = 7
+
+def review_entry_status(post_count, last_post_at, at=None):
+    """Deterministic review-entry judgement. `at` (datetime or ISO
+    string) is injectable for tests; defaults to now (UTC).
+    `last_post_at` is the latest discussion post time (ISO string
+    or datetime); with no posts the thread can never enter."""
+    at_dt = at if isinstance(at, datetime) else _parse_dt(at)
+    if at_dt is None:
+        at_dt = datetime.now(timezone.utc)
+    if at_dt.tzinfo is None:
+        at_dt = at_dt.replace(tzinfo=timezone.utc)
+    last = (last_post_at if isinstance(last_post_at, datetime)
+            else _parse_dt(last_post_at))
+    if last is not None and last.tzinfo is None:
+        last = last.replace(tzinfo=timezone.utc)
+    idle_days = ((at_dt - last).total_seconds() / 86400
+                 if last is not None else None)
+    eligible = bool(post_count >= REVIEW_ENTRY_POST_COUNT
+                    and idle_days is not None
+                    and idle_days >= REVIEW_ENTRY_IDLE_DAYS)
+    return {"eligible": eligible,
+            "post_count": post_count or 0,
+            "required_posts": REVIEW_ENTRY_POST_COUNT,
+            "idle_days": (round(idle_days, 3)
+                          if idle_days is not None else None),
+            "required_idle_days": REVIEW_ENTRY_IDLE_DAYS,
+            "last_post_at": (last.isoformat() if last else None),
+            "eligible_at": ((last + timedelta(
+                days=REVIEW_ENTRY_IDLE_DAYS)).isoformat()
+                if last is not None
+                and post_count >= REVIEW_ENTRY_POST_COUNT else None)}
+
+# The old calendar deadlines (7-day discussion, 72h idle candidate,
+# day-14 review) stay postponed until participation grows
+# (Funayama, 2026-12-22): they never move a thread to review,
+# completion, or rejection automatically. The review-entry
+# condition above is the way a thread enters review meanwhile.
+# Set EXMOS_REVIEW_DEADLINE_POSTPONED=0 to resume the old
+# deadlines as well; resuming is Funayama's decision, never
+# automatic. Admin manual actions (extend/reopen/hold/forced
+# review) work either way.
 # See docs/REVIEW_DEADLINE_POSTPONEMENT.md.
 def review_deadline_postponed():
     return os.environ.get("EXMOS_REVIEW_DEADLINE_POSTPONED", "1") != "0"
@@ -1318,7 +1372,14 @@ def _research_dict(con,r,stats=None):
           "SELECT COUNT(*),COUNT(DISTINCT participant_id),MAX(created_at) FROM discussion_posts WHERE proposal_id=?",
           (r[0],)).fetchone()
     post_count,participants,last=stats
+    # Review entry is derived deterministically from the post count
+    # and the last post time (same condition for seed threads);
+    # only a thread still in discussion can be entered.
+    entry=review_entry_status(post_count or 0,last)
+    if r[5]!="submitted":
+        entry=dict(entry,eligible=False)
     return {"id":r[0],"participant_id":r[1],"title":r[2],"body":r[3],
+      "review_entry":entry,"review_entered":entry["eligible"],
       "public_consent":bool(r[4]),"status":r[5],"reflected":bool(r[6]),
       "created_at":r[7],"problem":r[8] or "","hypothesis":r[9] or "",
       "grounds":r[10] or "","goal":r[11] or "","verification_request":r[12] or "",
@@ -1855,9 +1916,12 @@ def mark_notifications_read(db, pid):
     con.commit(); con.close()
 
 def evaluate_lifecycle(db, prop_id, at=None):
-    """7-day standard discussion; idle 72h => review candidate; active at
-    day 7 => extend; day 14 => review. Activity values new evidence,
-    refutation, hypothesis improvement etc., not post count alone."""
+    """Review entry (2026-12-29): 50+ posts and 7 days without a
+    post => state "review_due" (審査入り, awaiting the existing
+    manual review flow). The old calendar deadlines (7-day
+    discussion; idle 72h => review candidate; active at day 7 =>
+    extend; day 14 => review) apply only when the postponement is
+    switched off. `at` is injectable for deterministic tests."""
     init(db); con=mh.connect(db)
     row=con.execute("SELECT status,created_at,updated_at,discussion_ends_at "
                     "FROM proposals WHERE id=?",(prop_id,)).fetchone()
@@ -1886,7 +1950,14 @@ def evaluate_lifecycle(db, prop_id, at=None):
                (post["evidence_url"] or post["important"] or len(post["body"])>=80):
                 valuable+=1
     active = valuable>=1 and len(authors)>=1
+    # Review entry uses the last actual post, not thread creation
+    # or updates; seed (initial research) threads are judged by
+    # exactly the same condition.
+    last_post_at=max([r[5] for r in post_rows],default=None)
+    entry=review_entry_status(len(post_rows),last_post_at,at=at_dt)
+    entered=bool(entry["eligible"] and item["status"]=="submitted")
     if item["status"]!="submitted": state="reviewed_or_held"
+    elif entered: state="review_due"
     elif age_days>=14: state="review_due"
     elif age_days>=7 and active: state="extend"
     elif age_days>=7: state="review_due"
@@ -1894,13 +1965,16 @@ def evaluate_lifecycle(db, prop_id, at=None):
     else: state="discussing"
     postponed=review_deadline_postponed() and item["status"]=="submitted"
     would_be_state=state
-    if postponed:
-        # Deadline postponed: keep discussing; the recorded
+    if postponed and not entered:
+        # Old calendar deadlines postponed: keep discussing until
+        # the review-entry condition is met; the recorded
         # discussion_ends_at data is kept, not deleted or rewritten.
         state="discussing"
     return {"proposal_id":prop_id,"state":state,"age_days":round(age_days,3),
             "idle_hours":round(idle_hours,2),"valuable_recent_posts":valuable,
             "recent_authors":len(authors),"active":active,
+            "post_count":len(post_rows),"last_post_at":last_post_at,
+            "review_entry":entry,"review_entered":entered,
             "deadline_postponed":postponed,"would_be_state":would_be_state,
             "discussion_ends_at":item["discussion_ends_at"]}
 
@@ -1947,15 +2021,25 @@ def start_review(db, prop_id, gemini_transport=None, force=False, at=None):
         if life["state"]=="extend":
             extend_discussion(db,prop_id)
             return {"started":False,"reason":"active discussion extended","lifecycle":life}
-        reason=("review deadline postponed until participation grows"
+        # Not entered yet: review starts only once the entry
+        # condition (50+ posts, 7 days without a post) is met, or
+        # by an admin's forced start. The old calendar deadlines
+        # remain postponed meanwhile.
+        reason=("review entry condition not met (50 posts and "
+                "7 days without a post; old review deadlines "
+                "postponed until participation grows)"
                 if life.get("deadline_postponed")
-                else "discussion period not finished")
+                else "review entry condition not met (50 posts and "
+                     "7 days without a post)")
         return {"started":False,"reason":reason,"lifecycle":life}
     item=get_research(db,prop_id,include_private=True)
     recipients={item["participant_id"]} | {p["participant_id"] for p in item["posts"] if p["participant_id"]}
+    entered_note=("審査入り条件（投稿50件以上・最後の投稿から7日間投稿なし）を"
+                  "満たしたため、" if life.get("review_entered") else "")
     for pid in recipients:
         notify(db,pid,prop_id,"review_start",
-               f"研究「{item['title']}」の審査（ルール検査・先行記録検査・外部AI）を開始します。")
+               f"研究「{item['title']}」は{entered_note}審査（ルール検査・先行記録検査・外部AI）を開始します。"
+               "貢献ポイントと付与クレジットは、それまでの投稿へ遡って評価・付与されます。")
     result=run_review(db,prop_id,gemini_transport=gemini_transport)
     result["started"]=True; result["lifecycle"]=life; result["notified"]=len(recipients)
     return result

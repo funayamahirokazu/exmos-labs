@@ -185,8 +185,8 @@ class TestVersion11(LegalBase):
         # v1.5 terms/credits (discussion); v1.6 terms/v1.5 privacy
         # (2026-12-29): withdrawal = personal-record deletion request.
         self.assertEqual(P.LEGAL_VERSIONS,
-                         {"terms": "1.7", "privacy": "1.5",
-                          "tokushoho": "1.4", "credits": "1.6"})
+                         {"terms": "1.8", "privacy": "1.5",
+                          "tokushoho": "1.4", "credits": "1.7"})
 
     def test_user_with_only_1_0_consent_must_reconsent(self):
         import sqlite3
@@ -208,7 +208,7 @@ class TestVersion11(LegalBase):
                                    headers={"Accept": "text/html",
                                             "Cookie": cookie})
         self.assertEqual(status, 200)
-        self.assertIn("第1.7版", body)
+        self.assertIn("第1.8版", body)
         self.assertIn("confirm_eligibility", body)
         status, _, _ = self.req(
             "POST", "/consent",
@@ -219,7 +219,7 @@ class TestVersion11(LegalBase):
         self.assertEqual(status, 303)
         self.assertTrue(P.has_current_consent(self.db, pid))
         self.assertEqual(
-            P.consent_status(self.db, pid)["terms"]["agreed_version"], "1.7")
+            P.consent_status(self.db, pid)["terms"]["agreed_version"], "1.8")
 
 
 class TestEligibility(LegalBase):

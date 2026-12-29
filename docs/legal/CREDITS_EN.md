@@ -1,6 +1,6 @@
 # ExMOS Labs Credit Terms
 
-- Version: 1.6
+- Version: 1.7
 - Enacted: December 22, 2026
 - Revised: December 29, 2026
 - The Japanese text of these Terms is the authoritative original. This English version is a reference translation of the full text; in the event of any discrepancy, the Japanese original prevails.
@@ -39,7 +39,7 @@ Where improper acquisition, review error, violation of the Terms, or the like is
 5. Regardless of whether the consent and confirmation in the preceding paragraph were given, where a refund, withdrawal, or similar is required under applicable laws and regulations, or where the payment service provider makes a refund for consumer protection based on its own terms or judgment, the matter will be handled individually as an exception to the principles in the preceding paragraphs. In such cases, unused Credits may be cancelled in connection with the refund.
 
 ## Article 8 (Distinction from Points)
-Contribution Points are awarded to the person who created a new research item that is adopted upon review (10 points), and to persons who presented important refutations or evidence (such as 1 to 3 points each for valid refutations and reliable evidence), and are reflected in the ranking. There is no favoring of contribution based on purchase amount. Contribution Points are an evaluation metric managed separately from Credits. Points cannot be converted into Credits and cannot be redeemed for cash. They do not promise future profit distribution or preferential involvement.
+Contribution Points are awarded to the person who created a new research item that is adopted upon review (10 points), and to persons who presented important refutations or evidence (such as 1 to 3 points each for valid refutations and reliable evidence), and are reflected in the ranking. A research item (thread) enters review once it has 50 or more posts and no post for 7 days since the last post (the ten initial research threads follow the same condition); no Contribution Points or grant Credits arise before review entry, and after entry they are evaluated and granted retroactively for the posts made so far. There is no favoring of contribution based on purchase amount. Contribution Points are an evaluation metric managed separately from Credits. Points cannot be converted into Credits and cannot be redeemed for cash. They do not promise future profit distribution or preferential involvement.
 
 ## Article 9 (Prohibition of Favoring)
 Voice in discussions, review, and probability of adoption are not favored based on purchase amount, number held, acquisition category, or form of participation.
@@ -48,7 +48,7 @@ Voice in discussions, review, and probability of adoption are not favored based 
 Participants can check on their My Page their balance, the breakdown of purchased and free-granted Credits, the reason for issuance, date and time of issuance, validity period, origin, and whether subject to refund for each lot, and the history of purchase, consumption, grant, and expiration.
 
 ## Supplementary Provisions
-These Terms take effect on December 22, 2026. Version 1.3 takes effect on December 27, 2026. Version 1.4 takes effect on December 27, 2026. Version 1.5 takes effect on December 29, 2026. Version 1.6 takes effect on December 29, 2026.
+These Terms take effect on December 22, 2026. Version 1.3 takes effect on December 27, 2026. Version 1.4 takes effect on December 27, 2026. Version 1.5 takes effect on December 29, 2026. Version 1.6 takes effect on December 29, 2026. Version 1.7 takes effect on December 29, 2026.
 
 ## Revision History
 - Version 1.0: Enacted December 22, 2026.
@@ -58,3 +58,4 @@ These Terms take effect on December 22, 2026. Version 1.3 takes effect on Decemb
 - Version 1.4: Revised December 27, 2026. Global availability (purchase and use intended for persons aged 18 or older regardless of country of residence, excluding countries and regions where use is not permitted due to laws and regulations, sanctions, or restrictions imposed by payment service providers; prices remain denominated in Japanese yen, tax included, with clarification that currency conversion fees for cards issued outside Japan and the like may be borne by the purchaser, that where Stripe Managed Payments is used, Stripe (Link) may handle indirect taxes and the like as Merchant of Record, and that consumption tax on sales to customers in Japan is handled by the Operator; clarification of the digital-content exception design for the right of withdrawal/cancellation in the EU, the United Kingdom, and elsewhere, under which explicit consent to immediate provision and confirmation of loss of the right of withdrawal are obtained at purchase, with individual handling as an exception where required by law or where the payment service provider makes a refund for consumer protection; no change to the rule that refunds are in principle not accepted, the Contribution Points system, or the 160-day Credit validity period). The English version was changed from a summary to a full-text reference translation.
 - Version 1.5: Revised December 29, 2026. The condition for posting to discussions was changed from a Credit balance of 1 or more to having ever received Credits, purchased or granted (posting is allowed with a balance of 0; creating a research item still consumes 1 Credit and requires a balance).
 - Version 1.6: Revised December 29, 2026. One free Credit for new human Participants (once per person, 160-day validity, duplicate acquisition prohibited) recorded.
+- Version 1.7: Revised December 29, 2026. Review-entry condition recorded (a thread enters review at 50 or more posts after 7 days without a post; the ten initial research threads follow the same condition; no Contribution Points or grant Credits arise before entry and they are evaluated retroactively after entry).

@@ -65,16 +65,19 @@ class TestReviewDeadlinePostponed(unittest.TestCase):
         self.assertFalse(life["deadline_postponed"])
 
     def test_display_notice_ja_en(self):
+        # Display now states the review-entry condition (2026-12-29:
+        # 50+ posts and 7 days without a post, initial ten threads
+        # included) instead of only the postponement.
         items = P.list_research(self.db, "all")
-        self.assertIn("審査期限は参加者が増えるまで先送り中",
+        self.assertIn("審査入り条件：投稿が50件以上となり、最後の投稿から7日間投稿がない場合に審査入りします（初期研究10本も同じ条件です",
                       A.research_cards(items, "ja"))
-        self.assertIn("Review deadlines are postponed",
+        self.assertIn("enters review once it has 50 or more posts",
                       A.research_cards(items, "en"))
         item = P.get_research(self.db, self.prop)
-        self.assertIn("審査期限は参加者が増えるまで先送り中",
+        self.assertIn("審査入り条件：投稿が50件以上",
                       A.thread_page(self.db, "ja", None, "csrf", item, {}))
-        os.environ["EXMOS_REVIEW_DEADLINE_POSTPONED"] = "0"
-        self.assertNotIn("先送り中", A.research_cards(items, "ja"))
+        self.assertNotIn("審査期限は参加者が増えるまで先送り中",
+                         A.research_cards(items, "ja"))
 
 if __name__ == "__main__":
     unittest.main()

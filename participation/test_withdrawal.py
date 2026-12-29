@@ -19,18 +19,18 @@ def read(name):
 
 class WithdrawalTest(unittest.TestCase):
     def test_versions(self):
-        self.assertEqual(P.LEGAL_VERSIONS["terms"], "1.7")
+        self.assertEqual(P.LEGAL_VERSIONS["terms"], "1.8")
         self.assertEqual(P.LEGAL_VERSIONS["privacy"], "1.5")
 
     def test_terms_ja_en(self):
         ja = read("TERMS.md")
-        self.assertIn("第1.7版", ja)
+        self.assertIn("第1.8版", ja)
         self.assertIn("個人記録の削除要請", ja)
         self.assertIn("funayamahirokazu0326@gmail.com", ja)
         self.assertIn("匿名化したうえで研究台帳等に残します", ja)
         self.assertNotIn("所定の方法で退会", ja)
         en = read("TERMS_EN.md")
-        self.assertIn("Version: 1.7", en)
+        self.assertIn("Version: 1.8", en)
         self.assertIn("Personal record deletion request", en)
         self.assertIn("anonymized", en)
         self.assertNotIn("may withdraw by the prescribed method", en)

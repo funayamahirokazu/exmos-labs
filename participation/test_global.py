@@ -70,8 +70,8 @@ class TestWordingAndVersions(unittest.TestCase):
     def test_versions_1_4(self):
         # v1.6 terms/v1.5 privacy (2026-12-29): withdrawal deletion request.
         self.assertEqual(P.LEGAL_VERSIONS,
-                         {"terms": "1.7", "privacy": "1.5",
-                          "tokushoho": "1.4", "credits": "1.6"})
+                         {"terms": "1.8", "privacy": "1.5",
+                          "tokushoho": "1.4", "credits": "1.7"})
 
     def test_no_japan_only_wording(self):
         for lang in ("ja", "en"):
@@ -89,8 +89,8 @@ class TestWordingAndVersions(unittest.TestCase):
 
     def test_english_summaries_v14_worldwide(self):
         for key, text in A.LEGAL_SUMMARY_EN.items():
-            self.assertIn({"terms": "v1.7", "privacy": "v1.5",
-                           "credits/terms": "v1.6"}.get(key, "v1.4"),
+            self.assertIn({"terms": "v1.8", "privacy": "v1.5",
+                           "credits/terms": "v1.7"}.get(key, "v1.4"),
                           text, key)
             self.assertNotIn("residing in Japan", text, key)
         self.assertIn("worldwide", A.LEGAL_SUMMARY_EN["terms"])
@@ -105,7 +105,7 @@ class TestEnglishLegalPage(unittest.TestCase):
                 # No EN files: summary + Japanese fallback.
                 body = A.legal_page("en", "terms", None)
                 self.assertIn("English summary", body)
-                self.assertIn("v1.7", body)
+                self.assertIn("v1.8", body)
                 # EN file present: full English text shown.
                 with open(os.path.join(d, "TERMS_EN.md"), "w",
                           encoding="utf-8") as f:
