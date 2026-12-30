@@ -1,7 +1,7 @@
 """Page <title> must follow the display language.
 
-Known defect recorded 2026-12-24: the credits and ranking page titles
-stayed in English ("Credits" / "Ranking") even in Japanese display.
+Known defect recorded 2026-12-24: the tickets and ranking page titles
+stayed in English ("Tickets" / "Ranking") even in Japanese display.
 The consent page title had the same defect. Fixed 2026-12-27 in the
 daily management cycle; English display must stay unchanged.
 """
@@ -43,9 +43,9 @@ class TestPageTitles(unittest.TestCase):
 
     def test_credits_title_japanese_and_english(self):
         self.assertEqual(self.title("/credits?lang=ja"),
-                         "クレジット購入 | ExMOS Labs")
+                         "チケット購入 | ExMOS Labs")
         self.assertEqual(self.title("/credits?lang=en"),
-                         "Credits | ExMOS Labs")
+                         "Tickets | ExMOS Labs")
 
 
 if __name__ == "__main__":

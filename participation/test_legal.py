@@ -45,7 +45,7 @@ class TestLegalPages(LegalBase):
         for path, needle, doc in [("/terms", "利用規約", "terms"),
                              ("/privacy", "プライバシーポリシー", "privacy"),
                              ("/legal", "特定商取引法に基づく表示", "tokushoho"),
-                             ("/credits/terms", "クレジット規約", "credits")]:
+                             ("/credits/terms", "チケット規約", "credits")]:
             status, _, body = self.req("GET", path, headers={"Accept": "text/html"})
             self.assertEqual(status, 200, path)
             self.assertIn(needle, body)
@@ -283,9 +283,9 @@ class TestPurchaseConfirm(LegalBase):
             {"Content-Type": "application/x-www-form-urlencoded",
              "Cookie": cookie})
         self.assertEqual(status, 200)
-        for needle in ("購入内容の最終確認", "12 credit", "¥5,000",
-                       "決済完了後ただちにクレジットを発行", "支払方法・支払時期",
-                       "期限を過ぎたクレジットは失効", "本サービス内でのみ利用できます", "発行日から160日間",
+        for needle in ("購入内容の最終確認", "12 ticket", "¥5,000",
+                       "決済完了後ただちにチケットを発行", "支払方法・支払時期",
+                       "期限を過ぎたチケットは失効", "本サービス内でのみ利用できます", "発行日から160日間",
                        "利用者都合による返金は原則受け付けません", "二重決済",
                        "テスト環境のため、決済と一般公開は利用できません。実際の課金は行われません",
                        'action="/checkout-test"', "agree_purchase",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ExMOS paid participation: accounts, credits, proposals, AI-3 review,
+"""ExMOS paid participation: accounts, tickets, proposals, AI-3 review,
 points, ranking, public ledger. Extends Memory Hub DB with new tables only.
 No production payment: checkout is a test-mode mock until legal/security
 review and human approval. Purchase amount never affects review.
@@ -382,7 +382,7 @@ def credit_lots(db,pid):
     con.close(); return out
 
 def grant_contribution_credit(db,pid,post_id,evaluation_id=""):
-    """Grant 1 credit for an adopted new-research post. Idempotent per post;
+    """Grant 1 ticket for an adopted new-research post. Idempotent per post;
     does not create any thread. Non-transferable, 160-day expiry."""
     init(db); con=mh.connect(db)
     try:
@@ -412,7 +412,7 @@ def grant_research_adopted_points(db,prop_id):
     re-review/re-run never awards twice, and a legacy reason='accepted'
     award for the same item also blocks a second award. Purchase
     amount/history play no part. No points are awarded for an adopted
-    new-research post itself (that grants 1 credit to start research;
+    new-research post itself (that grants 1 ticket to start research;
     points come only if the started research is adopted)."""
     init(db); con=mh.connect(db)
     try:
@@ -451,7 +451,7 @@ def grant_research_adopted_points(db,prop_id):
             "participant_id":pid,"reason":RESEARCH_ADOPTED_REASON}
 
 def grant_test_credit(db,pid,amount=1,reason="限定テスト運用"):
-    """Admin grant of free test credits for the limited test operation.
+    """Admin grant of free test tickets for the limited test operation.
     Recorded as its own lot (kind 'test_grant'), 160-day expiry,
     non-transferable, not redeemable. No payment is involved."""
     if not isinstance(amount,int) or amount<1 or amount>100:
@@ -474,7 +474,7 @@ def grant_test_credit(db,pid,amount=1,reason="限定テスト運用"):
         con.execute("INSERT INTO notifications(id,participant_id,proposal_id,"
                     "kind,message,created_at) VALUES (?,?,?,?,?,?)",
                     (uid(),pid,"","test_credit_granted",
-                     f"限定テスト運用のテストクレジットを{amount}付与しました"
+                     f"限定テスト運用のテストチケットを{amount}付与しました"
                      f"（有効期限: 発行日から{CREDIT_VALID_DAYS}日）。",
                      now()))
         con.commit()
@@ -497,8 +497,8 @@ def _normalized_email(email):
     return f"{local}@{domain}"
 
 def grant_welcome_credit(db,pid):
-    """One free welcome credit for a new human participant
-    (2026-12-29, Mos's judgment; terms v1.7 / credits v1.6).
+    """One free welcome ticket for a new human participant
+    (2026-12-29, Mos's judgment; terms v1.7 / tickets v1.6).
     Idempotent per participant and per normalized email, so duplicate
     accounts with +tag/dot variants do not multiply the grant. The
     grant history also enables discussion posting. 160-day expiry,
@@ -520,7 +520,7 @@ def grant_welcome_credit(db,pid):
                            "WHERE l.source_type='welcome'").fetchall()
         if any(_normalized_email(e)==norm for (e,) in others):
             con.commit()
-            return {"granted":False,"reason":"welcome credit already granted for this email"}
+            return {"granted":False,"reason":"welcome ticket already granted for this email"}
         expires=(datetime.now(timezone.utc)
                  +timedelta(days=CREDIT_VALID_DAYS)).isoformat()
         ledger_id=uid()
@@ -530,7 +530,7 @@ def grant_welcome_credit(db,pid):
         con.execute("INSERT INTO notifications(id,participant_id,proposal_id,"
                     "kind,message,created_at) VALUES (?,?,?,?,?,?)",
                     (uid(),pid,"","welcome_credit_granted",
-                     "新規参加者への無料クレジットを1付与しました"
+                     "新規参加者への無料チケットを1付与しました"
                      f"（有効期限: 発行日から{CREDIT_VALID_DAYS}日）。"
                      "議論への投稿と研究項目の作成に使えます。",now()))
         con.commit()
@@ -618,17 +618,17 @@ def add_ai_post(db, pid, prop_id, category, body, conditions="",
         verification_status="未検証（審査対象）")
 
 def revoke_credit_lot(db,lot_id,reason):
-    """Revoke unused granted/purchased credit with a recorded reason."""
+    """Revoke unused granted/purchased ticket with a recorded reason."""
     if not (reason or "").strip(): raise ValueError("revoke reason required")
     init(db); con=mh.connect(db)
     try:
         con.execute("BEGIN IMMEDIATE")
         row=con.execute("SELECT participant_id,amount,revoked_amount FROM credit_lots "
                         "WHERE id=?",(lot_id,)).fetchone()
-        if not row: raise ValueError("credit lot not found")
+        if not row: raise ValueError("ticket lot not found")
         pid,amount,revoked=row
         remaining=_lot_remaining(con,lot_id,amount,revoked)
-        if remaining<=0: raise ValueError("no unused credit in this lot")
+        if remaining<=0: raise ValueError("no unused ticket in this lot")
         ledger_id=uid()
         con.execute("INSERT INTO credit_ledger VALUES (?,?,?,?,?,?)",
                     (ledger_id,pid,-remaining,f"revoke:{lot_id}","",now()))
@@ -725,7 +725,7 @@ def register(db, name, email, password, lang="ja"):
     con.close(); return pid
 
 def _balance_con(con, pid, at=None):
-    """Expiry-aware balance from credit lots (purchase/contribution/legacy).
+    """Expiry-aware balance from ticket lots (purchase/contribution/legacy).
     One aggregate query for this participant only."""
     at = at or now()
     row=con.execute(
@@ -742,7 +742,7 @@ def balance(db, pid):
     value = _balance_con(con, pid); con.close(); return value
 
 def _has_credit_history_con(con, pid):
-    """True if the participant was ever granted credits (purchase or
+    """True if the participant was ever granted tickets (purchase or
     grant, any lot / positive ledger entry), regardless of current
     balance, consumption, or expiry (2026-12-29 decision)."""
     return bool(con.execute(
@@ -755,14 +755,14 @@ def has_credit_history(db, pid):
     value = _has_credit_history_con(con, pid); con.close(); return value
 
 def can_discuss(db, pid):
-    """Discussion posting condition: any past credit grant history.
-    Balance may be 0 (e.g. after starting research with 1 credit)."""
+    """Discussion posting condition: any past ticket grant history.
+    Balance may be 0 (e.g. after starting research with 1 ticket)."""
     return has_credit_history(db, pid)
 
 def checkout_test(db, pid, credits):
     """Test-mode mock checkout (Stripe test environment stand-in).
     Production payment stays disabled until legal/security review + approval."""
-    if credits not in PRICES: raise ValueError("unknown credit pack")
+    if credits not in PRICES: raise ValueError("unknown ticket pack")
     # Seal the mock: if purchase was switched on without the separate
     # mock flag, this free-grant path must not run. Real payment goes
     # through Stripe Checkout + signed webhook, never this function.
@@ -785,9 +785,9 @@ def create_research(db, pid, title, body="", public_consent=True, problem="",
                     hypothesis="", grounds="", goal="", verification_request="",
                     discussion_ends_at="", idempotency_key="",
                     origin_proposal_id="", origin_post_id=""):
-    """Create a public research item for exactly 1 credit, atomically.
+    """Create a public research item for exactly 1 ticket, atomically.
     Replaying the same idempotency key returns the original item without
-    consuming another credit. Purchase size never affects treatment."""
+    consuming another ticket. Purchase size never affects treatment."""
     title=(title or "").strip()
     if not title: raise ValueError("title required")
     _check_len(title,LIMITS["title"],"title")
@@ -807,7 +807,7 @@ def create_research(db, pid, title, body="", public_consent=True, problem="",
                             (pid,idempotency_key)).fetchone()
             if row:
                 con.commit(); return row[0]
-        if _balance_con(con, pid) < 1: raise ValueError("insufficient credits")
+        if _balance_con(con, pid) < 1: raise ValueError("insufficient tickets")
         if origin_post_id:
             orow=con.execute("SELECT proposal_id FROM discussion_posts WHERE id=?",
                              (origin_post_id,)).fetchone()
@@ -1502,8 +1502,8 @@ def add_post(db, pid, prop_id, category, body, parent_id="", quote_post_id="",
              evidence_url="", attachment=None, important=False,
              author_type="human", author_label="", ai_model="",
              ai_conditions="", verification_status=""):
-    """Discussion post. Requires a past credit grant history (balance
-    may be 0) and never consumes credit.
+    """Discussion post. Requires a past ticket grant history (balance
+    may be 0) and never consumes ticket.
     AI posts must record model name and run conditions (provenance);
     they are evaluated by evidence/reproducibility/falsifiability,
     never trusted unconditionally."""
@@ -1523,7 +1523,7 @@ def add_post(db, pid, prop_id, category, body, parent_id="", quote_post_id="",
         row=con.execute("SELECT public_consent FROM proposals WHERE id=?",(prop_id,)).fetchone()
         if not row or not row[0]: raise ValueError("research not found")
         if not _has_credit_history_con(con,pid):
-            raise ValueError("credit grant history required to discuss")
+            raise ValueError("ticket grant history required to discuss")
         for ref in (parent_id,quote_post_id):
             if ref and not con.execute("SELECT 1 FROM discussion_posts WHERE id=? AND proposal_id=?",
                                        (ref,prop_id)).fetchone():
@@ -1679,7 +1679,7 @@ def _gemini_contribution(post, transport):
 def evaluate_contributions(db, prop_id, gemini_transport=None, review_batch_id=None):
     """Review (rule check + precedent check + external AI) evaluates
     each human and AI post in 3 independent categories, on the same
-    terms (2026-12-29). Adopted new-research posts grant 1 credit
+    terms (2026-12-29). Adopted new-research posts grant 1 ticket
     (idempotent per post, no automatic thread creation).
     Refutation/evidence grant 1-3 points each, max 6 per post. The
     external AI reviewer's rejection vetoes an award and its
@@ -1764,7 +1764,7 @@ def evaluate_contributions(db, prop_id, gemini_transport=None, review_batch_id=N
                     con.execute("UPDATE contribution_evaluations SET credit_granted=1 "
                                 "WHERE id=?",(eval_id,)); con.commit(); con.close()
                     notify(db,post["participant_id"],prop_id,"contribution_credit",
-                           "新規研究に値する投稿として採択され、1クレジットが"
+                           "新規研究に値する投稿として採択され、1チケットが"
                            "付与されました。新しい研究スレッドの立ち上げに使えます。")
             if awarded:
                 notify(db,post["participant_id"],prop_id,"contribution_points",
@@ -2039,7 +2039,7 @@ def start_review(db, prop_id, gemini_transport=None, force=False, at=None):
     for pid in recipients:
         notify(db,pid,prop_id,"review_start",
                f"研究「{item['title']}」は{entered_note}審査（ルール検査・先行記録検査・外部AI）を開始します。"
-               "貢献ポイントと付与クレジットは、それまでの投稿へ遡って評価・付与されます。")
+               "貢献ポイントと付与チケットは、それまでの投稿へ遡って評価・付与されます。")
     result=run_review(db,prop_id,gemini_transport=gemini_transport)
     result["started"]=True; result["lifecycle"]=life; result["notified"]=len(recipients)
     return result

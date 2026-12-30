@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Discussion condition (Funayama decision, 2026-12-29): anyone with a
-past credit grant history (purchase or grant) may post even with a
+past ticket grant history (purchase or grant) may post even with a
 balance of 0; no history means read-only. Starting research still
-consumes 1 credit and requires balance."""
+consumes 1 ticket and requires balance."""
 import os, sys, tempfile, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import participation as P
@@ -60,9 +60,9 @@ class TestDiscussionHistory(unittest.TestCase):
             self.assertNotIn("残高1以上", home)
             self.assertNotIn("balance of 1 or more", home)
         self.assertIn("付与履歴", A.top_page(self.db, "ja", None))
-        self.assertIn("ever received credits",
+        self.assertIn("ever received tickets",
                       A.top_page(self.db, "en", None))
-        self.assertIn("past credit grant history",
+        self.assertIn("past ticket grant history",
                       A.LEGAL_SUMMARY_EN["terms"])
 
 if __name__ == "__main__":

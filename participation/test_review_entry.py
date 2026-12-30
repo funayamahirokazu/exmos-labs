@@ -2,7 +2,7 @@
 """Review entry (Funayama's decision, 2026-12-29): a thread enters
 review at 50+ posts after 7 days without a post; the ten initial
 research threads follow the same condition. Before entry no points
-or grant credits arise; after entry the existing manual review
+or grant tickets arise; after entry the existing manual review
 flow evaluates earlier posts retroactively."""
 import os, sqlite3, sys, tempfile, unittest
 from datetime import datetime, timedelta, timezone
@@ -177,7 +177,7 @@ class TestReviewEntryDisplayAndTerms(unittest.TestCase):
                       A.deadline_postponed_notice("ja"))
         self.assertIn("50 or more posts",
                       A.deadline_postponed_notice("en"))
-        self.assertIn("審査入り前は貢献ポイント・付与クレジットは発生せず",
+        self.assertIn("審査入り前は貢献ポイント・付与チケットは発生せず",
                       A.review_postponement_note("ja"))
         self.assertIn("遡って評価", A.review_postponement_note("ja"))
         self.assertIn("retroactively", A.review_postponement_note("en"))

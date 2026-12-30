@@ -1,8 +1,8 @@
 """Purchase/payment unavailable notice during free limited test operation.
 
-By default (EXMOS_PURCHASE_ENABLED unset) the credits page, the purchase
+By default (EXMOS_PURCHASE_ENABLED unset) the tickets page, the purchase
 confirmation page, and the top-page pricing card must clearly say that
-credit purchase/payment is not available yet (ja/en), purchase buttons
+ticket purchase/payment is not available yet (ja/en), purchase buttons
 must be disabled, and the purchase POST endpoints must refuse with 503.
 """
 import http.client, json, os, sys, tempfile, threading, unittest
@@ -12,8 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import participation as P
 import app as A
 
-JA_NOTICE = "現在は無料の限定テスト運用中のため、クレジットの購入・決済はまだご利用いただけません"
-EN_NOTICE = "credit purchase and payment are not available yet"
+JA_NOTICE = "現在は無料の限定テスト運用中のため、チケットの購入・決済はまだご利用いただけません"
+EN_NOTICE = "ticket purchase and payment are not available yet"
 
 
 class TestPurchaseUnavailable(unittest.TestCase):
@@ -64,7 +64,7 @@ class TestPurchaseUnavailable(unittest.TestCase):
         self.assertIn("現在は購入できません", body)
         self.assertIn("disabled", body)
         # Notice sits above the price list (prominent position).
-        self.assertLess(body.index(JA_NOTICE), body.index("1 credit: ¥500"))
+        self.assertLess(body.index(JA_NOTICE), body.index("1 ticket: ¥500"))
 
     def test_credits_page_notice_english(self):
         status, _, body = self.req("GET", "/credits?lang=en",

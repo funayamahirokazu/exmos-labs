@@ -2,7 +2,7 @@
 webhook metadata-first grant + failure recording, honest review
 description, points not farmable by self-declared importance/length,
 AI posts evaluated like human posts with self-scoring guard,
-ranking excludes seed/test accounts, one welcome credit, JCB notice.
+ranking excludes seed/test accounts, one welcome ticket, JCB notice.
 """
 import os, sys, tempfile, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -153,7 +153,7 @@ class TestWording(unittest.TestCase):
             terms = f.read()
         self.assertIn("ルール検査", terms)
         self.assertNotIn("AI3者合議", terms)
-        self.assertIn("無料クレジットを1付与", terms)
+        self.assertIn("無料チケットを1付与", terms)
 
 if __name__ == "__main__":
     unittest.main()

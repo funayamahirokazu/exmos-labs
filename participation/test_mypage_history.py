@@ -1,6 +1,6 @@
 """My Page history in plain language (Funayama, 2026-12-29).
 
-Purchase / credit / point history used to dump raw JSON (ids, delta,
+Purchase / ticket / point history used to dump raw JSON (ids, delta,
 reason codes, ISO timestamps). The page now shows readable sentences
 (ja/en); internal ids and reason codes never reach the screen.
 """
@@ -34,26 +34,26 @@ POINTS = [{"proposal_id": "xyz", "points": 10,
 class HistoryWordingTest(unittest.TestCase):
     def test_purchase_ja(self):
         html = A.purchase_history_items("ja", PAYMENTS)
-        self.assertIn("2026年12月29日 500円で1クレジット購入（支払い済み）", html)
+        self.assertIn("2026年12月29日 500円で1チケット購入（支払い済み）", html)
         self.assertNotIn("cs_live", html)
 
     def test_purchase_en(self):
         html = A.purchase_history_items("en", PAYMENTS)
-        self.assertIn("1 credit for ¥500 (Paid)", html)
+        self.assertIn("1 ticket for ¥500 (Paid)", html)
         self.assertNotIn("cs_live", html)
 
     def test_credit_ja(self):
         html = A.credit_history_items("ja", LEDGER)
-        self.assertIn("+1クレジット（購入、有効期限2027年6月7日）", html)
-        self.assertIn("+1クレジット（テスト付与", html)
-        self.assertIn("-1クレジット（研究項目の作成）", html)
+        self.assertIn("+1チケット（購入、有効期限2027年6月7日）", html)
+        self.assertIn("+1チケット（テスト付与", html)
+        self.assertIn("-1チケット（研究項目の作成）", html)
         self.assertIn("新規参加者の無料付与", html)
         for raw in ("test_grant", "stripe:", "proposal:", "delta", "T06:15"):
             self.assertNotIn(raw, html)
 
     def test_credit_en(self):
         html = A.credit_history_items("en", LEDGER)
-        self.assertIn("+1 credit (Purchase, expires Jun 7, 2027)", html)
+        self.assertIn("+1 ticket (Purchase, expires Jun 7, 2027)", html)
         self.assertIn("Test grant", html)
         self.assertNotIn("test_grant", html)
 

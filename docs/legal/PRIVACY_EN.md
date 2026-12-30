@@ -10,7 +10,7 @@ In providing the Service, the Operator collects the following information.
 - Account information: display name, email address, hashed password (plaintext is not stored)
 - External login information: identifier, display name, and email address provided by Google/GitHub (see Section 5)
 - Post and research information: research items, posts, attached files, evidence URLs, edit history
-- Review and contribution information: AI review results and reasons, contribution evaluations, points, history of purchase, grant, consumption, and expiration of Credits
+- Review and contribution information: AI review results and reasons, contribution evaluations, points, history of purchase, grant, consumption, and expiration of Tickets
 - Payment information: purchase quantity, amount, payment service provider transaction identifier (credit card numbers are not retained by the Operator). For payment and indirect tax processing, the Operator may receive the purchaser's country, region, and similar information from the payment service provider
 - Usage information: login attempt records, session information, cookies, access dates and times, IP addresses, and other technical information
 - Terms consent information: version number and date/time of the Terms consented to, and whether and when consent to transmission to external AI was given
@@ -19,7 +19,7 @@ In providing the Service, the Operator collects the following information.
 Collected information is used for the following purposes.
 - Creation, authentication, and management of accounts
 - Provision and display of research items, discussions, reviews, the research ledger, and rankings
-- Management of Credits and points, payment processing, and refund handling
+- Management of Tickets and points, payment processing, and refund handling
 - Prevention and investigation of improper use, spam, and attacks
 - Sending notifications (commencement of review, adoption, etc.)
 - Improvement of the Service, research (including collaborative research on intelligence), and creation of statistics
@@ -67,7 +67,7 @@ The Operator endeavors to prevent leakage, loss, and damage of information throu
 
 ## 11. Retention Periods
 1. Account information: Retained while the account exists; after withdrawal by a personal-record deletion request, deleted promptly once identity verification and processing are complete. Transaction records required by law follow item 2.
-2. Transaction records (payment, refunds, Credit history, etc.): Retained for the period required by laws and regulations.
+2. Transaction records (payment, refunds, Ticket history, etc.): Retained for the period required by laws and regulations.
 3. Posts and review records: Retained in the research ledger as research records. Handling of portions that constitute personal information is governed by Section 10, item 4.
 4. Usage information (login attempts, access records, etc.): Retained for the period necessary for purposes such as prevention of improper use.
 
@@ -83,7 +83,7 @@ This Policy takes effect on December 22, 2026. Version 1.4 takes effect on Decem
 ## Revision History
 - Version 1.0: Enacted December 22, 2026.
 - Version 1.1: Revised December 22, 2026. Reflected the initial review response (clarification of the scope, purpose, recipients, and storage conditions of transmission to external AI; consent and alternatives upon refusal; implementation of pre-transmission masking; OAuth information obtained, purpose, and retention period; procedures for disclosure, correction, and deletion requests; handling of research ledger retention and anonymization; limiting eligible users to those aged 18 or older in Japan).
-- Version 1.2: Revised December 22, 2026. Version unification accompanying changes to the Credit system (160-day validity period; refunds in principle not accepted).
-- Version 1.3: Revised December 27, 2026. Version unification accompanying clarification of the Contribution Points system (Terms of Service and Credit Terms). No substantive change to the body text.
+- Version 1.2: Revised December 22, 2026. Version unification accompanying changes to the Ticket system (160-day validity period; refunds in principle not accepted).
+- Version 1.3: Revised December 27, 2026. Version unification accompanying clarification of the Contribution Points system (Terms of Service and Ticket Terms). No substantive change to the body text.
 - Version 1.4: Revised December 27, 2026. Global availability (eligible users changed to persons aged 18 or older regardless of country of residence, excluding countries and regions where use is not permitted due to laws and regulations, sanctions, or restrictions imposed by payment service providers; clarification of transfer outside the country of personal information of overseas Participants, the email contact point for rights requests under GDPR/UK GDPR and the like and the possibility of lodging a complaint with a supervisory authority, and handling of information by Stripe (Link) where Stripe Managed Payments is used; existing statements concerning transmission to external AI are maintained). The English version was changed from a summary to a full-text reference translation.
 - Version 1.5: Revised December 29, 2026. Withdrawal now begins with a request for deletion of personal records; clarified the line between deleting the account and identifying records and retaining research records in anonymized form (corresponding to Terms version 1.6).

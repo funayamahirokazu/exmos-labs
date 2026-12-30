@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ExMOS research participation platform (test environment, localhost).
-Free reading; discussion requires a past credit grant history (balance may be 0, no per-post charge);
-creating research costs 1 credit. Production payment/public launch require
+Free reading; discussion requires a past ticket grant history (balance may be 0, no per-post charge);
+creating research costs 1 ticket. Production payment/public launch require
 legal+security review and human approval. No external CDN dependencies.
 """
 import hmac, html, json, os, re, secrets, smtplib, sys
@@ -87,13 +87,13 @@ def purchase_history_items(lang,payments):
         st=PAYMENT_STATUS.get(x.get("status"),("処理中","Processing"))[1 if lang=="en" else 0]
         date=fmt_date(x.get("created_at"),lang)
         if lang=="en":
-            items.append(f"<li>{E(date)} — {x['credits']} credit{'s' if x['credits']!=1 else ''} for ¥{x['amount_jpy']:,} ({E(st)})</li>")
+            items.append(f"<li>{E(date)} — {x['credits']} ticket{'s' if x['credits']!=1 else ''} for ¥{x['amount_jpy']:,} ({E(st)})</li>")
         else:
-            items.append(f"<li>{E(date)} {x['amount_jpy']:,}円で{x['credits']}クレジット購入（{E(st)}）</li>")
+            items.append(f"<li>{E(date)} {x['amount_jpy']:,}円で{x['credits']}チケット購入（{E(st)}）</li>")
     return "".join(items)
 CREDIT_REASON=[
  ("stripe:",("購入","Purchase")),("purchase_test",("テスト購入","Test purchase")),
- ("test_grant",("テスト付与","Test grant")),("welcome_grant",("新規参加者の無料付与","Welcome credit")),
+ ("test_grant",("テスト付与","Test grant")),("welcome_grant",("新規参加者の無料付与","Welcome ticket")),
  ("contribution:",("貢献付与（新規研究に値する投稿の採択）","Contribution grant (adopted new-research post)")),
  ("proposal:",("研究項目の作成","Starting a research item")),
  ("refund:",("返金による取消し","Cancelled by refund")),
@@ -103,16 +103,16 @@ def credit_history_items(lang,ledger):
     for x in ledger:
         reason=str(x.get("reason") or "")
         label=next((v for k,v in CREDIT_REASON if reason.startswith(k)),
-                   ("クレジットの増減","Credit change"))[1 if lang=="en" else 0]
+                   ("チケットの増減","Ticket change"))[1 if lang=="en" else 0]
         sign="+" if x["delta"]>0 else ""
         date=fmt_date(x.get("created_at"),lang)
         exp=fmt_date(x.get("expires_at"),lang) if x.get("expires_at") else ""
         if lang=="en":
             tail=f", expires {exp}" if exp and x["delta"]>0 else ""
-            items.append(f"<li>{E(date)} — {sign}{x['delta']} credit{'s' if abs(x['delta'])!=1 else ''} ({E(label)}{E(tail)})</li>")
+            items.append(f"<li>{E(date)} — {sign}{x['delta']} ticket{'s' if abs(x['delta'])!=1 else ''} ({E(label)}{E(tail)})</li>")
         else:
             tail=f"、有効期限{exp}" if exp and x["delta"]>0 else ""
-            items.append(f"<li>{E(date)} {sign}{x['delta']}クレジット（{E(label)}{E(tail)}）</li>")
+            items.append(f"<li>{E(date)} {sign}{x['delta']}チケット（{E(label)}{E(tail)}）</li>")
     return "".join(items)
 POINT_REASON=[
  ("contribution:research_adopted",("立てた研究項目の採択","Your research item was adopted")),
@@ -132,10 +132,10 @@ def point_history_items(lang,points):
             items.append(f"<li>{E(date)} +{x['points']}ポイント（{E(label)}）</li>")
     return "".join(items)
 LOT_KIND={"purchase":("購入","Purchase"),"contribution":("貢献付与","Contribution grant"),
- "test_grant":("テスト付与","Test grant"),"welcome":("新規参加者の無料付与","Welcome credit")}
+ "test_grant":("テスト付与","Test grant"),"welcome":("新規参加者の無料付与","Welcome ticket")}
 
 def purchase_enabled():
-    """Credit purchase/checkout is unavailable during the free limited test
+    """Ticket purchase/checkout is unavailable during the free limited test
     operation. It stays off unless EXMOS_PURCHASE_ENABLED=1 is set in the
     environment (developer/admin verification only; production payment
     still requires legal/security review and human approval)."""
@@ -157,13 +157,13 @@ def purchase_unavailable_notice(lang):
     """Prominent notice shown while purchase/payment is unavailable."""
     if purchase_available(): return ""
     return (f'<p class="card warn" role="alert"><strong>'
-            f'{t(lang,"【現在、クレジットの購入・決済はご利用いただけません】","【Credit purchase and payment are not available yet】")}'
+            f'{t(lang,"【現在、チケットの購入・決済はご利用いただけません】","【Ticket purchase and payment are not available yet】")}'
             f'</strong><br>'
-            f'{t(lang,"現在は無料の限定テスト運用中のため、クレジットの購入・決済はまだご利用いただけません。料金の表示は将来の制度案内であり、現在お支払いいただくことはありません。テスト参加者には管理者からテスト用クレジットを無償で付与します。","We are currently running a free limited test operation, so credit purchase and payment are not available yet. The prices shown describe the planned system; no payment is requested now. Test participants receive test credits granted free of charge by the administrator.")}'
+            f'{t(lang,"現在は無料の限定テスト運用中のため、チケットの購入・決済はまだご利用いただけません。料金の表示は将来の制度案内であり、現在お支払いいただくことはありません。テスト参加者には管理者からテスト用チケットを無償で付与します。","We are currently running a free limited test operation, so ticket purchase and payment are not available yet. The prices shown describe the planned system; no payment is requested now. Test participants receive test tickets granted free of charge by the administrator.")}'
             f'</p>')
 
 def test_operation_notice(lang):
-    """Free limited test operation terms shown on top / credits pages.
+    """Free limited test operation terms shown on top / tickets pages.
     Hidden once real Stripe purchase is enabled (2026-12-25 approval)."""
     if real_purchase_enabled(): return ""
     return (f'<section class="card warn"><h2>{t(lang,"無料の限定テスト運用について","About the free limited test operation")}</h2><ul>'
@@ -188,19 +188,19 @@ def deadline_postponed_notice(lang,item=None):
 def card_brand_notice(lang):
     """JCB/Diners/Discover acceptance is temporarily suspended
     (Stripe notice 2026-12-28; reinstatement requested). Shown small
-    on the credits / purchase-confirm pages until it resumes."""
+    on the tickets / purchase-confirm pages until it resumes."""
     return (f'<p class=small>{t(lang,"現在、JCB・ダイナースクラブ・ディスカバーカードでのお支払いは一時停止中です。他のカードをご利用ください。","JCB, Diners Club, and Discover cards are temporarily unavailable. Please use another card.")}</p>')
 
 def review_postponement_note(lang):
     """Review entry (2026-12-29): before entry no points/grant
-    credits arise; after entry they are evaluated retroactively
+    tickets arise; after entry they are evaluated retroactively
     for the posts so far (fix pack A1, kept)."""
-    return (f'<p class=small>{t(lang,"審査は、投稿が50件以上となり最後の投稿から7日間投稿がない場合に審査入りします（初期研究10本も同じ条件です）。審査入り前は貢献ポイント・付与クレジットは発生せず、審査入り後の審査でそれまでの投稿へ遡って評価・付与されます。","A thread enters review once it has 50 or more posts and no post for 7 days since the last post (the ten initial research threads follow the same condition). No contribution points or grant credits arise before review entry; after entry, they are evaluated retroactively for the posts made so far.")}</p>')
+    return (f'<p class=small>{t(lang,"審査は、投稿が50件以上となり最後の投稿から7日間投稿がない場合に審査入りします（初期研究10本も同じ条件です）。審査入り前は貢献ポイント・付与チケットは発生せず、審査入り後の審査でそれまでの投稿へ遡って評価・付与されます。","A thread enters review once it has 50 or more posts and no post for 7 days since the last post (the ten initial research threads follow the same condition). No contribution points or grant tickets arise before review entry; after entry, they are evaluated retroactively for the posts made so far.")}</p>')
 
 def layout(lang,title,body,session=None):
     other="en" if lang=="ja" else "ja"
     account=(f'<a href="/mypage?lang={lang}">{E(session["name"])}'
-             f'（{session["balance"]} credits）</a>' if session else
+             f'（{session["balance"]} tickets）</a>' if session else
              f'<a href="/login?lang={lang}">{t(lang,"ログイン","Log in")}</a> '
              f'<a href="/register?lang={lang}">{t(lang,"登録","Register")}</a>')
     return f"""<!doctype html><html lang="{lang}"><head><meta charset=utf-8>
@@ -209,7 +209,7 @@ def layout(lang,title,body,session=None):
 <a href="/research?lang={lang}">{t(lang,"研究を探す","Explore research")}</a>
 <a href="/ledger?lang={lang}">{t(lang,"研究台帳","Research ledger")}</a>
 <a href="/ranking?lang={lang}">{t(lang,"ランキング","Ranking")}</a>
-<a href="/credits?lang={lang}">{t(lang,"クレジット","Credits")}</a>{account}
+<a href="/credits?lang={lang}">{t(lang,"チケット","Tickets")}</a>{account}
 <a href="?lang={other}">{'English' if other=='en' else '日本語'}</a></header>
 <main>{body}<p class="meta">Mission: {t(lang,"現理を見出し、体験を共有し、未来へ継なぐ。","Discover principles, share experience, pass them to the future.")}<br>
 Vision: {t(lang,"知性を発見し、知性を理解し、知性を育て、未来へ継承する。","Discover, understand, nurture, and pass on intelligence.")}</p>
@@ -217,7 +217,7 @@ Vision: {t(lang,"知性を発見し、知性を理解し、知性を育て、未
 <footer><p class="meta"><a href="/terms?lang={lang}">{t(lang,"利用規約","Terms")}</a> ·
 <a href="/privacy?lang={lang}">{t(lang,"プライバシーポリシー","Privacy")}</a> ·
 <a href="/legal?lang={lang}">{t(lang,"特定商取引法に基づく表示","Legal notice")}</a> ·
-<a href="/credits/terms?lang={lang}">{t(lang,"クレジット規約","Credit terms")}</a></p></footer>
+<a href="/credits/terms?lang={lang}">{t(lang,"チケット規約","Ticket terms")}</a></p></footer>
 </main><script>
 // Open a collapsed thread/post when linked directly (e.g. #post-<id>).
 function openHashTarget(){{var id=location.hash.slice(1);if(!id)return;
@@ -280,8 +280,8 @@ def top_page(db,lang,session,filter_name="discussing",query=""):
 <p class=small>{t(lang,'ExMOSは人間だけの探求ではありません。人間とAI、異なるAI同士が共に知性の根源を探求する共同研究です。AIは単なる道具ではなく、異なる推論・視点・反証能力を持つ研究資源として参加します。参加者が育てたAIも研究参加者として参加できます。ただし発言は人間・AIを問わず、根拠・再現性・反証可能性で評価され、AI名・モデル・条件・検証結果が記録されます。','ExMOS is not a human-only inquiry. People and different AIs explore the roots of intelligence together. AI participates not as a mere tool, but as a research resource with its own reasoning, viewpoints, and power to refute. AI raised by participants may also join as research participants. Every claim, human or AI, is judged by evidence, reproducibility, and falsifiability, with the AI name, model, conditions, and verification results recorded.')}</p></section>
 <section class=grid>
 <div class=card><h2>① {t(lang,'閲覧する：完全無料','Read: completely free')}</h2><p>{t(lang,'登録不要で研究・議論・反証・証拠・審査結果・台帳を閲覧できます。','No account needed to read research, discussion, refutations, evidence, reviews, and the ledger.')}</p></div>
-<div class=card><h2>② {t(lang,'議論する：クレジット付与履歴','Discuss: credit history')}</h2><p>{t(lang,'クレジットの付与履歴（購入・付与）が一度でもあれば、残高0でも反証・証拠・意見・質問・改善案を投稿できます。投稿では消費しません。','If you have ever received credits (purchased or granted), you can post refutations, evidence, opinions, questions, and improvements even with a balance of 0. Posting costs no credits.')}</p></div>
-<div class=card><h2>③ {t(lang,'研究項目を立てる：1クレジット','Start research: 1 credit')}</h2><p>{t(lang,'1クレジット500円、12クレジット5,000円、有効期限は発行日から160日間。購入額による貢献度に関する優遇はありません。貢献度は、新規の研究項目を立てて採択された場合、また、重要な反証や証拠を示した人に与えられ、ランキングに反映されます。','1 credit is JPY 500; 12 credits are JPY 5,000; valid for 160 days from issuance. Purchase amount never brings preferential treatment in contribution evaluation. Contribution is awarded when a new research item you start is adopted, and to those who present important refutations or evidence, and is reflected in the ranking.')}</p>{purchase_unavailable_notice(lang)}</div>
+<div class=card><h2>② {t(lang,'議論する：チケット付与履歴','Discuss: ticket history')}</h2><p>{t(lang,'チケットの付与履歴（購入・付与）が一度でもあれば、残高0でも反証・証拠・意見・質問・改善案を投稿できます。投稿では消費しません。','If you have ever received tickets (purchased or granted), you can post refutations, evidence, opinions, questions, and improvements even with a balance of 0. Posting costs no tickets.')}</p></div>
+<div class=card><h2>③ {t(lang,'研究項目を立てる：1チケット','Start research: 1 ticket')}</h2><p>{t(lang,'1チケット500円、12チケット5,000円、有効期限は発行日から160日間。購入額による貢献度に関する優遇はありません。貢献度は、新規の研究項目を立てて採択された場合、また、重要な反証や証拠を示した人に与えられ、ランキングに反映されます。','1 ticket is JPY 500; 12 tickets are JPY 5,000; valid for 160 days from issuance. Purchase amount never brings preferential treatment in contribution evaluation. Contribution is awarded when a new research item you start is adopted, and to those who present important refutations or evidence, and is reflected in the ranking.')}</p>{purchase_unavailable_notice(lang)}</div>
 </section>
 {test_operation_notice(lang)}
 <form method=get action="/research"><input type=hidden name=lang value={lang}>
@@ -302,7 +302,7 @@ def eval_html(evals,lang):
         label=EVAL_LABEL.get(e["category"],(e["category"],e["category"]))[1 if lang=="en" else 0]
         verdict=VERDICT_LABEL.get(e["verdict"],(e["verdict"],e["verdict"]))[1 if lang=="en" else 0]
         extra=""
-        if e["credit_granted"]: extra=" · +1 credit"
+        if e["credit_granted"]: extra=" · +1 ticket"
         if e["points"]: extra+=f" · +{e['points']} pt"
         rows.append(f"<li>{E(label)}: <strong>{E(verdict)}</strong>{extra} — {E(e['rationale'])}</li>")
     return (f"<div class=small><strong>{t(lang,'貢献評価（ルール検査・先行記録検査・外部AI）','Contribution evaluation (rule check, precedent check, external AI)')}"
@@ -356,7 +356,7 @@ def thread_page(db,lang,session,csrf,item,q):
         cats="".join(f'<option value="{k}">{CAT_STYLE[k][0]} {E(CAT_EN[k] if lang=="en" else v)}</option>'
                      for k,v in P.POST_CATEGORIES.items())
         form=f"""<section class=card id=post-form><h2>{t(lang,'議論に参加する','Join the discussion')}</h2>
-<p class=small>{t(lang,'投稿ではクレジットを消費しません。個人情報・機密情報は投稿しないでください。投稿内容は公開され、審査のために外部AIへ送信される場合があります。投稿により、利用規約第7条の利用許諾（審査・台帳掲載・研究利用、採用時のオープンソース公開を含みます）に同意したものとみなします。','Posting costs no credits. Do not post personal or confidential information. Posts are public and may be sent to external AI services for review. By posting you agree to the license in Article 7 of the Terms (review, ledger, research use, and open-source publication if adopted).')}
+<p class=small>{t(lang,'投稿ではチケットを消費しません。個人情報・機密情報は投稿しないでください。投稿内容は公開され、審査のために外部AIへ送信される場合があります。投稿により、利用規約第7条の利用許諾（審査・台帳掲載・研究利用、採用時のオープンソース公開を含みます）に同意したものとみなします。','Posting costs no tickets. Do not post personal or confidential information. Posts are public and may be sent to external AI services for review. By posting you agree to the license in Article 7 of the Terms (review, ledger, research use, and open-source publication if adopted).')}
  <a href="/terms?lang={lang}">{t(lang,'利用規約','Terms')}</a> · <a href="/privacy?lang={lang}">{t(lang,'プライバシー','Privacy')}</a></p>
 <form method=post enctype="multipart/form-data" action="/research/{item['id']}/posts">
 <input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=lang value={lang}>
@@ -367,11 +367,11 @@ def thread_page(db,lang,session,csrf,item,q):
 <label>{t(lang,'証拠URL（任意）','Evidence URL (optional)')}<input name=evidence_url type=url placeholder="https://"></label>
 <label>{t(lang,'画像・資料添付（任意、2MBまで、png/jpg/gif/pdf/txt/md）','Attachment (optional, up to 2MB)')}<input name=attachment type=file accept=".png,.jpg,.jpeg,.gif,.pdf,.txt,.md"></label>
 <label><input type=checkbox name=important value=1 style="width:auto"> {t(lang,'重要な反証・証拠として強調','Highlight as important')}</label><br>
-<button class=btn>{t(lang,'投稿する（消費なし）','Post (no credit charge)')}</button></form></section>"""
+<button class=btn>{t(lang,'投稿する（消費なし）','Post (no ticket charge)')}</button></form></section>"""
     else:
-        form=f"""<section class="card warn"><h2>{t(lang,'議論に参加するにはクレジット付与履歴が必要です','A credit grant history is required to discuss')}</h2>
-<p>{t(lang,'閲覧は完全無料です。クレジットの付与履歴（購入・付与）が一度でもあれば、残高0でも投稿ごとの消費なしで議論に参加できます。','Reading is completely free. If you have ever received credits (purchased or granted), you can discuss with no per-post charge, even with a balance of 0.')}</p>
-<a class=btn href="/credits?lang={lang}">{t(lang,'クレジット案内を見る','See credits')}</a>
+        form=f"""<section class="card warn"><h2>{t(lang,'議論に参加するにはチケット付与履歴が必要です','A ticket grant history is required to discuss')}</h2>
+<p>{t(lang,'閲覧は完全無料です。チケットの付与履歴（購入・付与）が一度でもあれば、残高0でも投稿ごとの消費なしで議論に参加できます。','Reading is completely free. If you have ever received tickets (purchased or granted), you can discuss with no per-post charge, even with a balance of 0.')}</p>
+<a class=btn href="/credits?lang={lang}">{t(lang,'チケット案内を見る','See tickets')}</a>
 <a class="btn alt" href="/login?lang={lang}">{t(lang,'ログイン','Log in')}</a></section>"""
     # Objection / re-review (terms v1.1): proposer only, once, for
     # rejected/held items. Guidance is shown to everyone for transparency.
@@ -384,7 +384,7 @@ def thread_page(db,lang,session,csrf,item,q):
                  if item.get("re_review_reason") else "") + "</section>")
         elif session and session["id"]==item["participant_id"]:
             re_review=f"""<section class=card><h2>{t(lang,'異議申立て・再審査の申請','Object to the review / request re-review')}</h2>
-<p>{t(lang,'AI審査の結果に異議がある場合、提案者本人は理由（追加の根拠・反証への回答等）を添えて1回に限り再審査を申請できます。申請すると本研究は審査待ち状態に戻り、ルール検査・先行記録検査・外部AIによる審査で再審査されます。購入額・保有クレジットは再審査の結果に影響しません。','If you object to the AI review, the proposer may request one re-review, stating the grounds (additional evidence, answers to refutations, etc.). The item returns to awaiting-review status and is re-reviewed by rule check, precedent check, and external AI. Purchase amount and credit balance never affect the outcome.')}</p>
+<p>{t(lang,'AI審査の結果に異議がある場合、提案者本人は理由（追加の根拠・反証への回答等）を添えて1回に限り再審査を申請できます。申請すると本研究は審査待ち状態に戻り、ルール検査・先行記録検査・外部AIによる審査で再審査されます。購入額・保有チケットは再審査の結果に影響しません。','If you object to the AI review, the proposer may request one re-review, stating the grounds (additional evidence, answers to refutations, etc.). The item returns to awaiting-review status and is re-reviewed by rule check, precedent check, and external AI. Purchase amount and ticket balance never affect the outcome.')}</p>
 <form method=post action="/research/{item['id']}/re-review"><input type=hidden name=csrf value="{E(csrf)}">
 <input type=hidden name=lang value={lang}>
 <label>{t(lang,'異議・再審査の理由','Grounds for objection / re-review')}<textarea name=reason required rows=4></textarea></label>
@@ -446,8 +446,8 @@ def friendly_error(lang,code,raw=""):
         return t(lang,"規約への同意が必要です。同意画面で内容を確認し、同意してから進んでください。",
                       "Consent to the terms is required. Please review and agree on the consent page.")
     if "immediate" in raw:
-        return t(lang,"クレジットの即時発行・利用開始への同意（EU/UK等の撤回権を失うことの確認）が必要です。チェックを入れて、もう一度お試しください。",
-                      "Consent to immediate issuance and use of credits (acknowledging loss of EU/UK withdrawal rights) is required. Please tick the box and try again.")
+        return t(lang,"チケットの即時発行・利用開始への同意（EU/UK等の撤回権を失うことの確認）が必要です。チェックを入れて、もう一度お試しください。",
+                      "Consent to immediate issuance and use of tickets (acknowledging loss of EU/UK withdrawal rights) is required. Please tick the box and try again.")
     if "eligibility" in raw:
         return t(lang,"参加条件（18歳以上・居住国不問（制裁・法令・決済制限地域を除く））の確認が必要です。チェックを入れて、もう一度お試しください。",
                       "Eligibility confirmation (aged 18 or over, regardless of country of residence (excluding sanctioned regions and regions restricted by law or payment availability)) is required. Please tick the box and try again.")
@@ -485,7 +485,7 @@ def error_page(lang,code,raw="",session=None):
 LEGAL_DOCS = {"terms": ("TERMS.md", "利用規約", "Terms of Use"),
               "privacy": ("PRIVACY.md", "プライバシーポリシー", "Privacy Policy"),
               "legal": ("TOKUSHOHO.md", "特定商取引法に基づく表示", "Legal Notice"),
-              "credits/terms": ("CREDITS.md", "クレジット規約", "Credit Terms")}
+              "credits/terms": ("CREDITS.md", "チケット規約", "Ticket Terms")}
 # Full English legal texts (v1.4, global availability). When a file is
 # absent the English page falls back to the summary + Japanese text.
 LEGAL_DOCS_EN = {"terms": "TERMS_EN.md", "privacy": "PRIVACY_EN.md",
@@ -493,10 +493,10 @@ LEGAL_DOCS_EN = {"terms": "TERMS_EN.md", "privacy": "PRIVACY_EN.md",
 LEGAL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "..", "docs", "legal")
 LEGAL_SUMMARY_EN = {
- "terms": "Summary (v1.8): ExMOS Labs is a joint human-AI research platform open worldwide to people aged 18 or over, regardless of country of residence (excluding sanctioned regions and regions restricted by law or payment availability). Reading is free; discussion requires a past credit grant history, purchased or granted (balance may be 0; posting is free); starting research costs 1 credit (JPY 500, valid 160 days from issuance; prices are in Japanese yen). Credits are non-transferable and not redeemable. Claims by humans and AI alike are judged by evidence, reproducibility, and falsifiability; the proposer may object to an AI review and request one re-review. Posts are not used to train AI models. Contribution points (10 to the creator of an adopted new research item; 1-3 each for important refutations/evidence, for human and AI posts alike) are reflected in the ranking, and purchase amount never brings preferential treatment. A thread enters review once it has 50 or more posts and no post for 7 days since the last post (the ten initial research threads follow the same condition); no points or grant credits arise before entry, and after entry they are evaluated retroactively. Review is by rule check, precedent check, and external AI. New human participants receive 1 free credit once. Withdrawal begins with a personal-record deletion request by email from your registered address; after identity verification an administrator deletes your account and identifying records, while research posts and review records are retained with your name anonymized for provenance and refutation verifiability. No investment, profit-sharing, or research outcome is guaranteed.",
- "privacy": "Summary (v1.5): We collect account, posting, review, credit, and technical data to run the platform, which is open worldwide to people aged 18 or over (excluding sanctioned or otherwise restricted regions). Posts may be sent to external AI services (e.g. Google Gemini) for review and may be processed abroad; personal-information patterns (email, phone, card-like numbers) are masked before sending, and posts are not used to train AI models. Do not post personal or confidential information. Google/GitHub login data is used for authentication. Cookies are used only for sessions and CSRF protection. Withdrawal begins with a personal-record deletion request; your account and identifying records are deleted after identity verification, while research records are retained anonymized.",
- "legal": "Summary (v1.4): Seller ExMOS Labs (Hirokazu Funayama), for customers aged 18 or over regardless of country of residence (excluding sanctioned regions and regions restricted by law or payment availability). Prices are in Japanese yen and include Japanese tax: 1 credit JPY 500, 12 credits JPY 5,000, valid 160 days from issuance; where Stripe Managed Payments is used, Stripe (Link) acts as merchant of record and handles indirect taxes for the destination country. Credits are issued immediately after payment is confirmed; by consenting to immediate provision at purchase, EU/UK consumers acknowledge losing their withdrawal right. Refunds for user convenience are in principle not accepted; exceptions (duplicate charges, billing errors, payment-processing faults, operator-caused inability to provide the service, cases required by law) are handled individually. Address and phone number are disclosed without delay upon request by email.",
- "credits/terms": "Summary (v1.7): Purchased and granted credits are managed in lots, valid 160 days from issuance, non-transferable, not redeemable for cash, and usable only to start research threads within ExMOS; a past credit grant history (purchased or granted) enables discussion posting even with a balance of 0. Prices are in Japanese yen. Credits are issued and become usable immediately after payment; at purchase you expressly consent to immediate provision of this digital content and acknowledge that EU/UK withdrawal rights are lost. Refunds for user convenience are in principle not accepted, with individually handled exceptions (duplicate charges, billing errors, payment faults, operator responsibility, legal requirements). New human participants receive 1 free welcome credit once (160-day validity). The 1 credit granted for an adopted new-research post is for starting that research, with no points at post-adoption time. Contribution points (10 to the creator of an adopted new research item; 1-3 each for important refutations/evidence) are separate, reflected in the ranking, and cannot be converted to credits. Purchase amount never brings preferential treatment in contribution evaluation. Points and grant credits arise only after a thread enters review (50 or more posts and 7 days without a post; the ten initial research threads follow the same condition) and are then evaluated retroactively."}
+ "terms": "Summary (v1.8): ExMOS Labs is a joint human-AI research platform open worldwide to people aged 18 or over, regardless of country of residence (excluding sanctioned regions and regions restricted by law or payment availability). Reading is free; discussion requires a past ticket grant history, purchased or granted (balance may be 0; posting is free); starting research costs 1 ticket (JPY 500, valid 160 days from issuance; prices are in Japanese yen). Tickets are non-transferable and not redeemable. Claims by humans and AI alike are judged by evidence, reproducibility, and falsifiability; the proposer may object to an AI review and request one re-review. Posts are not used to train AI models. Contribution points (10 to the creator of an adopted new research item; 1-3 each for important refutations/evidence, for human and AI posts alike) are reflected in the ranking, and purchase amount never brings preferential treatment. A thread enters review once it has 50 or more posts and no post for 7 days since the last post (the ten initial research threads follow the same condition); no points or grant tickets arise before entry, and after entry they are evaluated retroactively. Review is by rule check, precedent check, and external AI. New human participants receive 1 free ticket once. Withdrawal begins with a personal-record deletion request by email from your registered address; after identity verification an administrator deletes your account and identifying records, while research posts and review records are retained with your name anonymized for provenance and refutation verifiability. No investment, profit-sharing, or research outcome is guaranteed.",
+ "privacy": "Summary (v1.5): We collect account, posting, review, ticket, and technical data to run the platform, which is open worldwide to people aged 18 or over (excluding sanctioned or otherwise restricted regions). Posts may be sent to external AI services (e.g. Google Gemini) for review and may be processed abroad; personal-information patterns (email, phone, card-like numbers) are masked before sending, and posts are not used to train AI models. Do not post personal or confidential information. Google/GitHub login data is used for authentication. Cookies are used only for sessions and CSRF protection. Withdrawal begins with a personal-record deletion request; your account and identifying records are deleted after identity verification, while research records are retained anonymized.",
+ "legal": "Summary (v1.4): Seller ExMOS Labs (Hirokazu Funayama), for customers aged 18 or over regardless of country of residence (excluding sanctioned regions and regions restricted by law or payment availability). Prices are in Japanese yen and include Japanese tax: 1 ticket JPY 500, 12 tickets JPY 5,000, valid 160 days from issuance; where Stripe Managed Payments is used, Stripe (Link) acts as merchant of record and handles indirect taxes for the destination country. Tickets are issued immediately after payment is confirmed; by consenting to immediate provision at purchase, EU/UK consumers acknowledge losing their withdrawal right. Refunds for user convenience are in principle not accepted; exceptions (duplicate charges, billing errors, payment-processing faults, operator-caused inability to provide the service, cases required by law) are handled individually. Address and phone number are disclosed without delay upon request by email.",
+ "credits/terms": "Summary (v1.7): Purchased and granted tickets are managed in lots, valid 160 days from issuance, non-transferable, not redeemable for cash, and usable only to start research threads within ExMOS; a past ticket grant history (purchased or granted) enables discussion posting even with a balance of 0. Prices are in Japanese yen. Tickets are issued and become usable immediately after payment; at purchase you expressly consent to immediate provision of this digital content and acknowledge that EU/UK withdrawal rights are lost. Refunds for user convenience are in principle not accepted, with individually handled exceptions (duplicate charges, billing errors, payment faults, operator responsibility, legal requirements). New human participants receive 1 free welcome ticket once (160-day validity). The 1 ticket granted for an adopted new-research post is for starting that research, with no points at post-adoption time. Contribution points (10 to the creator of an adopted new research item; 1-3 each for important refutations/evidence) are separate, reflected in the ranking, and cannot be converted to tickets. Purchase amount never brings preferential treatment in contribution evaluation. Points and grant tickets arise only after a thread enters review (50 or more posts and 7 days without a post; the ten initial research threads follow the same condition) and are then evaluated retroactively."}
 
 def _md_to_html(md):
     out, in_list, in_table = [], False, False
@@ -571,10 +571,10 @@ def legal_page(lang, key, session):
 def consent_checkbox(lang, name="agree_terms"):
     ver=P.LEGAL_VERSIONS["terms"]
     return (f'<label><input type=checkbox name={name} value=1 required style="width:auto"> '
-            f'{t(lang,f"利用規約・プライバシーポリシー・クレジット規約（第{ver}版）に同意します",f"I agree to the Terms, Privacy Policy, and Credit Terms (version {ver})")} '
+            f'{t(lang,f"利用規約・プライバシーポリシー・チケット規約（第{ver}版）に同意します",f"I agree to the Terms, Privacy Policy, and Ticket Terms (version {ver})")} '
             f'(<a href="/terms?lang={lang}" target="_blank">{t(lang,"利用規約","Terms")}</a> / '
             f'<a href="/privacy?lang={lang}" target="_blank">{t(lang,"プライバシー","Privacy")}</a> / '
-            f'<a href="/credits/terms?lang={lang}" target="_blank">{t(lang,"クレジット規約","Credit Terms")}</a>)</label><br>')
+            f'<a href="/credits/terms?lang={lang}" target="_blank">{t(lang,"チケット規約","Ticket Terms")}</a>)</label><br>')
 
 def eligibility_checkbox(lang):
     """v1.4 (global, 2026-12-27): participation is open worldwide to
@@ -590,7 +590,7 @@ def immediate_consent_checkbox(lang):
     immediate provision and acknowledgement that the withdrawal right
     is lost. Required at purchase in every region."""
     return (f'<label><input type=checkbox name=agree_immediate value=1 required style="width:auto"> '
-            f'{t(lang,"クレジットは決済完了後ただちに発行・利用開始となり、デジタルコンテンツの即時提供に同意し、EU/UK等の撤回権を失うことを確認します","I agree that credits are issued and become usable immediately after payment, consent to the immediate provision of this digital content, and acknowledge that I lose any EU/UK withdrawal right")}'
+            f'{t(lang,"チケットは決済完了後ただちに発行・利用開始となり、デジタルコンテンツの即時提供に同意し、EU/UK等の撤回権を失うことを確認します","I agree that tickets are issued and become usable immediately after payment, consent to the immediate provision of this digital content, and acknowledge that I lose any EU/UK withdrawal right")}'
             f'</label><br>')
 
 def purchase_confirm_page(lang,session,csrf,credits):
@@ -605,16 +605,16 @@ def purchase_confirm_page(lang,session,csrf,credits):
 {card_brand_notice(lang) if real else ''}
 {'' if real else f"<p class=\"card warn\">{t(lang,'テスト環境のため、決済と一般公開は利用できません。実際の課金は行われません。','Test environment: payment and public launch are not available. No real charge will be made.')}</p>"}
 <table>
-<tr><th>{t(lang,'購入数量','Quantity')}</th><td>{credits} credit{'s' if credits!=1 else ''}</td></tr>
+<tr><th>{t(lang,'購入数量','Quantity')}</th><td>{credits} ticket{'s' if credits!=1 else ''}</td></tr>
 <tr><th>{t(lang,'価格（税込総額）','Price (total, tax included)')}</th><td>¥{price:,}</td></tr>
 <tr><th>{t(lang,'支払方法・支払時期','Payment method / timing')}</th><td>{t(lang,'クレジットカード等（決済事業者を通じて処理）。購入手続きの完了時にお支払いが確定します','Credit card etc. via a payment provider; payment is finalized when the purchase procedure completes')}</td></tr>
-<tr><th>{t(lang,'クレジット発行時期','Issuance')}</th><td>{t(lang,'決済完了後ただちにクレジットを発行します','Credits are issued immediately after payment completes')}</td></tr>
-<tr><th>{t(lang,'有効期限','Validity')}</th><td>{t(lang,'発行日から160日間。期限を過ぎたクレジットは失効し、延長・復活・再発行は行いません','160 days from the date of issuance; credits expire after that date and are not extended, revived, or reissued')}</td></tr>
+<tr><th>{t(lang,'チケット発行時期','Issuance')}</th><td>{t(lang,'決済完了後ただちにチケットを発行します','Tickets are issued immediately after payment completes')}</td></tr>
+<tr><th>{t(lang,'有効期限','Validity')}</th><td>{t(lang,'発行日から160日間。期限を過ぎたチケットは失効し、延長・復活・再発行は行いません','160 days from the date of issuance; tickets expire after that date and are not extended, revived, or reissued')}</td></tr>
 <tr><th>{t(lang,'返金条件','Refund')}</th><td>{t(lang,'利用者都合による返金は原則受け付けません。二重決済・誤請求・決済処理の不具合・運営者責任によるサービス提供不能・法令上必要な場合は個別に対応します','Refunds for user convenience are in principle not accepted. Duplicate charges, billing errors, payment-processing faults, operator-caused inability to provide the service, and cases required by law are handled individually')}</td></tr>
 <tr><th>{t(lang,'利用範囲','Scope of use')}</th><td>{t(lang,'ExMOS Labsの本サービス内でのみ利用できます。譲渡・換金はできません','Usable only within this ExMOS Labs service; non-transferable and not redeemable for cash')}</td></tr>
 </table>
 <p class=small><a href="/legal?lang={lang}">{t(lang,'特定商取引法に基づく表示','Legal notice')}</a> ·
-<a href="/credits/terms?lang={lang}">{t(lang,'クレジット規約','Credit Terms')}</a></p>
+<a href="/credits/terms?lang={lang}">{t(lang,'チケット規約','Ticket Terms')}</a></p>
 <form method=post action="{'/checkout-stripe' if real else '/checkout-test'}"><input type=hidden name=csrf value="{E(csrf)}">
 <input type=hidden name=lang value={lang}><input type=hidden name=credits value={credits}>
 {consent_checkbox(lang,"agree_purchase")}{immediate_consent_checkbox(lang)}
@@ -799,7 +799,7 @@ def make_handler(db):
                 elif u.path=="/consent":
                     if not session: return self._redirect(f"/login?lang={lang}")
                     body=f"""<section class=card><h1>{t(lang,'規約への同意','Consent to terms')}</h1>
-<p>{t(lang,'本サービスの利用には、利用規約・プライバシーポリシー・クレジット規約への同意が必要です。投稿内容が審査のために外部AIへ送信される場合があることも含みます。','Using this service requires agreeing to the Terms, Privacy Policy, and Credit Terms, including that posts may be sent to external AI services for review.')}</p>
+<p>{t(lang,'本サービスの利用には、利用規約・プライバシーポリシー・チケット規約への同意が必要です。投稿内容が審査のために外部AIへ送信される場合があることも含みます。','Using this service requires agreeing to the Terms, Privacy Policy, and Ticket Terms, including that posts may be sent to external AI services for review.')}</p>
 <form method=post action="/consent"><input type=hidden name=csrf value="{E(csrf)}">
 <input type=hidden name=lang value={lang}>{consent_checkbox(lang)}{eligibility_checkbox(lang)}
 <button class=btn>{t(lang,'同意して続ける','Agree and continue')}</button></form></section>"""
@@ -826,7 +826,7 @@ def make_handler(db):
                         f"<select name=origin><option value=''>{t(lang,'関連付けなし','No link')}</option>"
                         f"{origin_options}</select></label>") if adopted else ""
                     body=f"""<section class=card><h1>{t(lang,'新しい研究項目を立てる','Start a research item')}</h1>
-<p class=warn card>{t(lang,'新しい研究項目の作成には1クレジットを使用します。現在の残高','Creating a research item uses 1 credit. Current balance')}: {session['balance']}{t(lang,'。残高が0のため、現在は作成できません。テスト参加者には管理者からテスト用クレジットを無償で付与します。',' . With a balance of 0 you cannot create one yet; test participants receive free test credits from the admin.') if session['balance']<1 else ''}</p>
+<p class=warn card>{t(lang,'新しい研究項目の作成には1チケットを使用します。現在の残高','Creating a research item uses 1 ticket. Current balance')}: {session['balance']}{t(lang,'。残高が0のため、現在は作成できません。テスト参加者には管理者からテスト用チケットを無償で付与します。',' . With a balance of 0 you cannot create one yet; test participants receive free test tickets from the admin.') if session['balance']<1 else ''}</p>
 <p>{t(lang,'購入額による貢献度に関する優遇はありません。貢献度は、新規の研究項目を立てて採択された場合、また、重要な反証や証拠を示した人に与えられ、ランキングに反映されます。','Purchase amount never brings preferential treatment in contribution evaluation. Contribution is awarded when a new research item you start is adopted, and to those who present important refutations or evidence, and is reflected in the ranking.')}</p>
 <form method=post action="/research/new"><input type=hidden name=csrf value="{E(csrf)}">
 <input type=hidden name=lang value={lang}><input type=hidden name=idempotency_key value="{secrets.token_urlsafe(16)}">
@@ -837,7 +837,7 @@ def make_handler(db):
 <label>{t(lang,'何を明らかにしたいか','What do you want to clarify?')}<textarea name=goal></textarea></label>
 <label>{t(lang,'参加者に検証・反証してほしいこと','What should participants verify or refute?')}<textarea name=verification_request></textarea></label>
 {origin_field}
-<label><input type=checkbox name=confirm value=1 required style="width:auto"> {t(lang,'1クレジットを使用して公開研究項目を作成することに同意します','I agree to use 1 credit to create a public research item')}</label><br>
+<label><input type=checkbox name=confirm value=1 required style="width:auto"> {t(lang,'1チケットを使用して公開研究項目を作成することに同意します','I agree to use 1 ticket to create a public research item')}</label><br>
 <button class=btn>{t(lang,'確認して作成する','Confirm and create')}</button></form></section>"""
                     self._send(200,layout(lang,t(lang,"新しい研究項目","New research"),body,session),"text/html")
                 elif re.fullmatch(r"/research/[^/]+",u.path):
@@ -899,29 +899,29 @@ def make_handler(db):
                     if session:
                         form=f"""<form method=post action="/credits/confirm"><input type=hidden name=csrf value="{E(csrf)}">
 <input type=hidden name=lang value={lang}><label>{t(lang,'購入数量','Pack')}<select name=credits{disabled}>
-<option value=1>1 credit — ¥500</option><option value=12>12 credits — ¥5,000</option></select></label>
-<p class=small>{t(lang,'価格は税込、有効期限は発行日から160日間、利用者都合による返金は原則受け付けません（二重決済・誤請求等の例外は個別対応）。譲渡・売買・貸与・換金はできず、利用はExMOS内の研究スレッド新規作成のみです。次の画面で購入内容を最終確認してから確定します。','Tax included; valid 160 days from issuance; refunds for user convenience are in principle not accepted (exceptions such as duplicate charges are handled individually). Non-transferable, not redeemable, usable only to start research threads within ExMOS; a past credit grant history (purchased or granted) enables discussion posting even with a balance of 0. You will confirm the details on the next screen before completing the purchase.')}
+<option value=1>1 ticket — ¥500</option><option value=12>12 tickets — ¥5,000</option></select></label>
+<p class=small>{t(lang,'価格は税込、有効期限は発行日から160日間、利用者都合による返金は原則受け付けません（二重決済・誤請求等の例外は個別対応）。譲渡・売買・貸与・換金はできず、利用はExMOS内の研究スレッド新規作成のみです。次の画面で購入内容を最終確認してから確定します。','Tax included; valid 160 days from issuance; refunds for user convenience are in principle not accepted (exceptions such as duplicate charges are handled individually). Non-transferable, not redeemable, usable only to start research threads within ExMOS; a past ticket grant history (purchased or granted) enables discussion posting even with a balance of 0. You will confirm the details on the next screen before completing the purchase.')}
  <a href="/legal?lang={lang}">{t(lang,'特定商取引法に基づく表示','Legal notice')}</a> ·
- <a href="/credits/terms?lang={lang}">{t(lang,'クレジット規約','Credit Terms')}</a></p>
+ <a href="/credits/terms?lang={lang}">{t(lang,'チケット規約','Ticket Terms')}</a></p>
 <button class=btn{disabled}>{t(lang,'購入内容を確認する','Review purchase') if purchase_available() else t(lang,'現在は購入できません','Purchase unavailable')}</button></form>"""
                     else:
                         form=f'<a class=btn href="/register?lang={lang}">{t(lang,"登録して参加する","Register to join")}</a>'
-                    body=f"""<section class=card><h1>{t(lang,'クレジット購入','Credits')}</h1>
+                    body=f"""<section class=card><h1>{t(lang,'チケット購入','Tickets')}</h1>
 {purchase_unavailable_notice(lang)}
 {test_operation_notice(lang)}
 {card_brand_notice(lang) if real_purchase_enabled() else ''}
 {review_postponement_note(lang)}
-<ul><li>1 credit: ¥500</li><li>12 credits: ¥5,000</li>
+<ul><li>1 ticket: ¥500</li><li>12 tickets: ¥5,000</li>
 <li>{t(lang,'有効期限：発行日から160日間','Valid for 160 days from issuance')}</li>
-<li>{t(lang,'クレジットの付与履歴（購入・付与）が一度でもあれば、残高0でも議論に参加でき、投稿では消費しません','Ever having received credits (purchased or granted) enables discussion even with a balance of 0; posting costs nothing')}</li>
-<li>{t(lang,'新しい研究項目の作成で1クレジット消費します','Starting a research item costs 1 credit')}</li>
-<li>{t(lang,'新規の人間参加者には、登録時に無料クレジットを1付与します（1人1回、有効期限は発行日から160日間）','New human participants receive 1 free credit at registration (once per person, valid 160 days from issuance)')}</li>
-<li>{t(lang,'議論で新規研究に値する投稿が採択されると1クレジットが付与され、次の研究の立ち上げに使えます（自動作成はされません）','A post adopted as new-research-worthy grants 1 credit for starting your next research item (no automatic creation)')}</li>
-<li>{t(lang,'有効な反証・信頼できる証拠は各1〜3ポイント（クレジットとは別管理）','Valid refutations and reliable evidence earn 1-3 points each, managed separately from credits')}</li>
+<li>{t(lang,'チケットの付与履歴（購入・付与）が一度でもあれば、残高0でも議論に参加でき、投稿では消費しません','Ever having received tickets (purchased or granted) enables discussion even with a balance of 0; posting costs nothing')}</li>
+<li>{t(lang,'新しい研究項目の作成で1チケット消費します','Starting a research item costs 1 ticket')}</li>
+<li>{t(lang,'新規の人間参加者には、登録時に無料チケットを1付与します（1人1回、有効期限は発行日から160日間）','New human participants receive 1 free ticket at registration (once per person, valid 160 days from issuance)')}</li>
+<li>{t(lang,'議論で新規研究に値する投稿が採択されると1チケットが付与され、次の研究の立ち上げに使えます（自動作成はされません）','A post adopted as new-research-worthy grants 1 ticket for starting your next research item (no automatic creation)')}</li>
+<li>{t(lang,'有効な反証・信頼できる証拠は各1〜3ポイント（チケットとは別管理）','Valid refutations and reliable evidence earn 1-3 points each, managed separately from tickets')}</li>
 <li>{t(lang,'購入額による貢献度に関する優遇はありません。貢献度は、新規の研究項目を立てて採択された場合、また、重要な反証や証拠を示した人に与えられ、ランキングに反映されます。','Purchase amount never brings preferential treatment in contribution evaluation. Contribution is awarded when a new research item you start is adopted, and to those who present important refutations or evidence, and is reflected in the ranking.')}</li>
 <li>{t(lang,'購入額・保有数で発言力・審査・採用確率は変わりません','Purchase amount and balance never affect voice, review, or acceptance')}</li></ul>
 {'' if real_purchase_enabled() else f"<p class=\"card warn\">{t(lang,'テスト環境のため、決済と一般公開は利用できません。実際の課金は行われません。','Test environment: payment and public launch are not available. No real charge.')}</p>"}{form}</section>"""
-                    self._send(200,layout(lang,t(lang,"クレジット購入","Credits"),body,session),"text/html")
+                    self._send(200,layout(lang,t(lang,"チケット購入","Tickets"),body,session),"text/html")
                 elif u.path=="/login":
                     buttons=""
                     if P.oauth_enabled("google"):
@@ -965,7 +965,7 @@ def make_handler(db):
                       [("name",t(lang,"名前","Name"),"text"),("email","Email","email"),
                        ("password",t(lang,"パスワード","Password"),"password")],
                       t(lang,"登録する","Register"),session,
-                      f"<p>{t(lang,'閲覧だけなら登録は不要です。議論・研究作成には登録とクレジットが必要です。','Registration is not needed to read. Discussion and creating research require an account and credits.')}</p>"
+                      f"<p>{t(lang,'閲覧だけなら登録は不要です。議論・研究作成には登録とチケットが必要です。','Registration is not needed to read. Discussion and creating research require an account and tickets.')}</p>"
                       f"<p class=small>{t(lang,'登録には規約への同意が必要です。本サービスの対象は18歳以上・居住国不問（制裁・法令・決済制限地域を除く）の方です。','Registration requires consent to the terms. This service is for people aged 18 or over, regardless of country of residence (excluding sanctioned regions and regions restricted by law or payment availability).')}</p>",
                       trailing=consent_checkbox(lang)+eligibility_checkbox(lang)),"text/html")
                 elif u.path=="/mypage":
@@ -982,29 +982,29 @@ def make_handler(db):
                     evals="".join(
                         f"<li>{E(EVAL_LABEL.get(e['category'],(e['category'],e['category']))[1 if lang=='en' else 0])}: "
                         f"{E(VERDICT_LABEL.get(e['verdict'],(e['verdict'],e['verdict']))[1 if lang=='en' else 0])}"
-                        f"{' +1 credit' if e['credit_granted'] else ''}"
+                        f"{' +1 ticket' if e['credit_granted'] else ''}"
                         f"{' +'+str(e['points'])+' pt' if e['points'] else ''} — {E(e['rationale'])}"
                         + (f' <a href="/research/new?lang={lang}&origin_post={E(e["post_id"])}">'
                            f'{t(lang,"この投稿から研究を立ち上げる","Start research from this post")}</a>'
                            if e['category']=='new_research' and e['verdict']=='accepted' else '')
                         + "</li>" for e in m.get("contribution_evaluations",[]))
                     body=f"""<h1>{t(lang,'マイページ','My page')}</h1><section class=grid>
-<div class=card><h2>{t(lang,'クレジット残高','Credit balance')}</h2><p style="font-size:36px">{m['balance']}</p>
-<a class=btn href="/credits?lang={lang}">{t(lang,'クレジット案内','Credits')}</a></div>
+<div class=card><h2>{t(lang,'チケット残高','Ticket balance')}</h2><p style="font-size:36px">{m['balance']}</p>
+<a class=btn href="/credits?lang={lang}">{t(lang,'チケット案内','Tickets')}</a></div>
 <div class=card><h2>{t(lang,'貢献ポイント','Contribution points')}</h2><p style="font-size:36px">{m['points_total']}</p>
 <p>{t(lang,'ランキング','Rank')}: {m['my_rank'] or '-'}<br>{t(lang,'購入額による貢献度に関する優遇はありません。貢献度は、新規の研究項目を立てて採択された場合、また、重要な反証や証拠を示した人に与えられ、ランキングに反映されます。','Purchase amount never brings preferential treatment in contribution evaluation. Contribution is awarded when a new research item you start is adopted, and to those who present important refutations or evidence, and is reflected in the ranking.')}</p></div></section>
 <section class=card><h2>{t(lang,'通知','Notifications')}</h2><ul>{notif or '<li>-</li>'}</ul>
 <form method=post action="/notifications/read"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=lang value={lang}>
 <button class=btn>{t(lang,'既読にする','Mark read')}</button></form></section>
-<section class=card><h2>{t(lang,'クレジット内訳（購入分・付与分）','Credit lots (purchased / granted)')}</h2>
+<section class=card><h2>{t(lang,'チケット内訳（購入分・付与分）','Ticket lots (purchased / granted)')}</h2>
 <p>{t(lang,'購入分','Purchased')}: {m.get('balance_by_kind',{}).get('purchase',0)} ·
 {t(lang,'貢献付与分','Granted')}: {m.get('balance_by_kind',{}).get('contribution',0)}</p><ul>{lots or '<li>-</li>'}</ul>
-<p class=meta>{t(lang,'付与クレジットは譲渡・売買・貸与・換金不可、有効期限は発行日から160日間です。','Granted credits are non-transferable, not redeemable for cash, and valid for 160 days from issuance.')}</p></section>
+<p class=meta>{t(lang,'付与チケットは譲渡・売買・貸与・換金不可、有効期限は発行日から160日間です。','Granted tickets are non-transferable, not redeemable for cash, and valid for 160 days from issuance.')}</p></section>
 <section class=card><h2>{t(lang,'貢献評価履歴','Contribution evaluations')}</h2><ul>{evals or '<li>-</li>'}</ul></section>
 <section class=card><h2>{t(lang,'自分が立てた研究項目','My research')}</h2>{research_cards(m['my_research'],lang)}</section>
 <section class=card><h2>{t(lang,'議論参加・貢献履歴','Discussion / contribution history')}</h2><ul>{contrib or '<li>-</li>'}</ul></section>
 <section class=card><h2>{t(lang,'購入履歴','Purchases')}</h2><ul>{purchase_history_items(lang,m['payments']) or '<li>-</li>'}</ul>
-<h2>{t(lang,'クレジット消費・付与履歴','Credit history')}</h2><ul>{credit_history_items(lang,m['credit_ledger']) or '<li>-</li>'}</ul>
+<h2>{t(lang,'チケット消費・付与履歴','Ticket history')}</h2><ul>{credit_history_items(lang,m['credit_ledger']) or '<li>-</li>'}</ul>
 <h2>{t(lang,'ポイント履歴','Point history')}</h2><ul>{point_history_items(lang,m['points']) or '<li>-</li>'}</ul></section>
 <section class=card><h2>{t(lang,'連携済み外部アカウント','Linked external accounts')}</h2>
 <ul>{''.join(f"<li>{E(x['provider'])}: {E(x['email'])}</li>" for x in P.linked_providers(db,session["id"])) or '<li>-</li>'}</ul>
@@ -1235,7 +1235,7 @@ def make_handler(db):
                         conditions=form.get("conditions",[""])[0],
                         evidence_url=form.get("evidence_url",[""])[0])
                     return self._send(200,{"post_id":post})
-                if u.path=="/admin/grant-test-credit":
+                if u.path=="/admin/grant-test-ticket":
                     # Limited test operation: admin grants free test
                     # credits (reason recorded, 160-day expiry).
                     if not self._admin_gate(): return
@@ -1287,8 +1287,8 @@ def make_handler(db):
                               "/checkout-stripe") \
                         and not purchase_available():
                     return self._send_error(503,
-                        "クレジットの購入・決済はまだご利用いただけません"
-                        "（無料の限定テスト運用中です） / Credit purchase "
+                        "チケットの購入・決済はまだご利用いただけません"
+                        "（無料の限定テスト運用中です） / Ticket purchase "
                         "and payment are not available yet (free limited "
                         "test operation).",lang,session)
                 if u.path=="/credits/confirm":
@@ -1297,7 +1297,7 @@ def make_handler(db):
                         return self._redirect(f"/consent?lang={lang}")
                     credits=int(form["credits"][0])
                     if credits not in P.PRICES:
-                        raise ValueError("unknown credit pack")
+                        raise ValueError("unknown ticket pack")
                     return self._send(200,purchase_confirm_page(
                         lang,session,form.get("csrf",[""])[0],credits),
                         "text/html")
@@ -1308,13 +1308,13 @@ def make_handler(db):
                             "is not enabled.",lang,session)
                     pid=self._require_self(session,form)
                     if form.get("agree_purchase",[""])[0]!="1":
-                        raise ValueError("consent to credit terms is required")
+                        raise ValueError("consent to ticket terms is required")
                     if form.get("agree_immediate",[""])[0]!="1":
                         raise ValueError("immediate provision consent "
                                          "required (EU/UK withdrawal right)")
                     credits=int(form["credits"][0])
                     if credits not in P.PRICES:
-                        raise ValueError("unknown credit pack")
+                        raise ValueError("unknown ticket pack")
                     P.record_consent(db,pid,["terms","privacy","credits"],
                                      context="purchase;purchase_immediate_consent")
                     import stripe_checkout as SC
@@ -1323,7 +1323,7 @@ def make_handler(db):
                 if u.path=="/checkout-test":
                     pid=self._require_self(session,form)
                     if form.get("agree_purchase",[""])[0]!="1":
-                        raise ValueError("consent to credit terms is required")
+                        raise ValueError("consent to ticket terms is required")
                     if form.get("agree_immediate",[""])[0]!="1":
                         raise ValueError("immediate provision consent "
                                          "required (EU/UK withdrawal right)")

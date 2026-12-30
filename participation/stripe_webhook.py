@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Stripe webhook handler.
 
-- checkout.session.completed / async_payment_succeeded: grant credits
+- checkout.session.completed / async_payment_succeeded: grant tickets
   by purchase metadata (idempotent by session id); a paid session that
   cannot be granted is recorded and notified, never dropped silently.
 - charge.refunded: revoke the unused portion of the purchased lot in
-  proportion to the refunded amount. Used credits are never clawed back
+  proportion to the refunded amount. Used tickets are never clawed back
   into a negative balance; any shortfall is recorded for the admin.
 - charge.dispute.created / .closed: flag the participant with a warning
   and record an admin notification. No automatic suspension; the
@@ -75,11 +75,11 @@ def _record_checkout_failure(db, event, session, pid, reason):
                       f"checkout grant failed: {reason}")
         if pid and P.participant(db, pid):
             _admin_record(con, pid, "admin_checkout_grant_failed",
-                          f"決済完了後のクレジット付与に失敗しました: "
+                          f"決済完了後のチケット付与に失敗しました: "
                           f"session={session.get('id','')} 理由={reason}。"
                           f"管理者の確認・手動付与が必要です。")
             _admin_record(con, pid, "checkout_grant_failed",
-                          "お支払いは完了していますが、クレジットの付与処理で"
+                          "お支払いは完了していますが、チケットの付与処理で"
                           "問題が発生しました。運営者が確認して付与します。"
                           "重ねて購入しないでください。")
         con.commit()
@@ -116,7 +116,7 @@ def _handle_checkout(db, event):
     if not credits:
         return _record_checkout_failure(
             db, event, session, pid,
-            f"unknown credits (metadata={declared!r}, "
+            f"unknown tickets (metadata={declared!r}, "
             f"amount_total={session.get('amount_total')!r})")
     if session.get("currency") not in (None, "jpy"):
         return _record_checkout_failure(db, event, session, pid,
@@ -133,10 +133,10 @@ def _handle_checkout(db, event):
         return _record_checkout_failure(
             db, event, session, pid,
             f"amount_total {amount} far from list {expected} "
-            f"for {credits} credits")
+            f"for {credits} tickets")
     amount_note = ("" if amount == expected else
                    f" (amount_total={amount} differs from list {expected}; "
-                   f"granted by metadata credits)")
+                   f"granted by metadata tickets)")
     P.init(db); con = mh.connect(db)
     try:
         con.execute("BEGIN IMMEDIATE")
@@ -155,11 +155,11 @@ def _handle_checkout(db, event):
         P._insert_lot(con, pid, "purchase", credits, expires, "purchase",
                       session["id"], ledger_id)
         _record_event(con, event, session["id"], pid,
-                      f"granted {credits} credits{amount_note}")
+                      f"granted {credits} tickets{amount_note}")
         if amount_note:
             _admin_record(con, pid, "admin_checkout_amount_differs",
                           f"決済総額が定価と異なりますが、購入内容に基づき"
-                          f"{credits}クレジットを付与しました: "
+                          f"{credits}チケットを付与しました: "
                           f"session={session['id']} 総額={amount}円 "
                           f"定価={expected}円。税・換算等の内訳を確認してください。")
         con.commit()
@@ -227,13 +227,13 @@ def _handle_refund(db, event):
         if shortfall > 0:
             _admin_record(con, pid, "admin_refund_shortfall",
                           f"返金に伴う取消し不足: payment={pay_id} "
-                          f"取消し対象{to_revoke}クレジット中{shortfall}クレジットは"
+                          f"取消し対象{to_revoke}チケット中{shortfall}チケットは"
                           f"使用済み等のため取り消せず、残高はマイナスにしていません。"
                           f"管理者の判断が必要です。")
         else:
             _admin_record(con, pid, "admin_refund",
                           f"返金処理: payment={pay_id} 返金額累計{refunded_total}円、"
-                          f"未使用クレジット{revoked_now}件を取り消しました。")
+                          f"未使用チケット{revoked_now}件を取り消しました。")
         con.commit()
     except Exception:
         con.rollback(); raise
