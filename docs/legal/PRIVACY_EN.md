@@ -12,7 +12,7 @@ In providing the Service, the Operator collects the following information.
 - Post and research information: research items, posts, attached files, evidence URLs, edit history
 - Review and contribution information: AI review results and reasons, contribution evaluations, points, history of purchase, grant, consumption, and expiration of Tickets
 - Payment information: purchase quantity, amount, payment service provider transaction identifier (credit card numbers are not retained by the Operator). For payment and indirect tax processing, the Operator may receive the purchaser's country, region, and similar information from the payment service provider
-- Usage information: login attempt records, session information, cookies, access dates and times, IP addresses, and other technical information
+- Usage information: login attempt records, session information, cookies, access dates and times, IP addresses, and other technical information. Page-view counts are stored only as aggregates by day and page, never in a form that identifies an individual viewer
 - Terms consent information: version number and date/time of the Terms consented to, and whether and when consent to transmission to external AI was given
 
 ## 2. Purposes of Use

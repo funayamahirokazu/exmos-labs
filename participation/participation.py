@@ -245,6 +245,9 @@ def _init_once(db=mh.DB_DEFAULT):
       id TEXT PRIMARY KEY, event_type TEXT, payment_id TEXT DEFAULT '',
       participant_id TEXT DEFAULT '', detail TEXT DEFAULT '',
       created_at TEXT);
+    CREATE TABLE IF NOT EXISTS page_view_counts(
+      day TEXT, path TEXT, views INTEGER DEFAULT 0,
+      PRIMARY KEY(day,path));
     """)
     # Additive migrations only; existing rows/data are preserved.
     # All PRAGMAs in one round trip, then all DDL in one round trip.
@@ -1217,6 +1220,163 @@ def _researcher_counts_uncached(db):
 def researcher_counts(db):
     return _cached(db,"researcher_counts",
                    lambda:_researcher_counts_uncached(db))
+
+# ---- Page-view counts (2026-12-30, Funayama's request) ----
+# Operators only: how many people look at the site. Aggregates only:
+# one row per JST day per public page path, incremented in place.
+# No IP address, user agent, cookie, or participant id is stored,
+# so a view cannot be tied to a person. The user agent is only
+# inspected transiently to drop obvious bots and health checks
+# (our own keepalive ping would otherwise add ~144 views a day).
+# Views are buffered in memory and flushed in batches so counting
+# never slows a page down or adds a remote-DB round trip per view;
+# page_view_stats flushes first, so the numbers an operator reads
+# are current. A process restart can lose the last unflushed batch
+# (at most ~60 seconds of views), which is acceptable for a trend.
+_PV_PAGES={"/":"/","/ja":"/","/en":"/","/research":"/research",
+           "/ledger":"/ledger","/ranking":"/ranking",
+           "/credits":"/credits","/terms":"/terms",
+           "/privacy":"/privacy","/legal":"/legal",
+           "/credits/terms":"/credits/terms",
+           "/login":"/login","/register":"/register"}
+_PV_BOT_UA=("bot","crawler","spider","slurp","headless","monitor",
+            "healthcheck","health-check","python-urllib","python-requests",
+            "curl/","wget/","uptime","pingdom","lighthouse")
+_PV_LOCK=threading.Lock()
+_PV_BUFFER={}          # (db, day, path) -> pending views
+_PV_PENDING_SINCE=None # monotonic time of the oldest pending view
+_PV_FLUSH_VIEWS=20
+_PV_FLUSH_SECONDS=60.0
+_JST=timezone(timedelta(hours=9))
+
+def normalize_page_path(path):
+    """Canonical countable path, or None for anything we do not
+    count (admin, mypage, auth, uploads, arbitrary 404 paths...).
+    Research threads keep their id so operators can see which
+    thread is being read; ids are public already."""
+    if not path:
+        return None
+    if path in _PV_PAGES:
+        return _PV_PAGES[path]
+    m=re.fullmatch(r"/research/([A-Za-z0-9][A-Za-z0-9_-]{0,63})",path)
+    if m and m.group(1)!="new":
+        return "/research/"+m.group(1)
+    return None
+
+def _pv_day(at=None):
+    dt=at if isinstance(at,datetime) else _parse_dt(at)
+    if dt is None:
+        dt=datetime.now(timezone.utc)
+    if dt.tzinfo is None:
+        dt=dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(_JST).date().isoformat()
+
+def _pv_upsert(db,rows):
+    """rows: [(day,path,count), ...] added into page_view_counts."""
+    if not rows:
+        return
+    init(db); con=mh.connect(db)
+    _batch(con,[("INSERT INTO page_view_counts(day,path,views) "
+                 "VALUES(?,?,?) ON CONFLICT(day,path) "
+                 "DO UPDATE SET views=views+excluded.views",
+                 (day,path,count)) for day,path,count in rows])
+    con.commit(); con.close()
+
+def record_page_view(db,path,at=None):
+    """Count one view synchronously. Returns True if counted."""
+    canonical=normalize_page_path(path)
+    if canonical is None:
+        return False
+    _pv_upsert(db,[(_pv_day(at),canonical,1)])
+    return True
+
+def flush_page_views(db=None):
+    """Write buffered views to the DB. With db given, only that
+    database's buffer (tests use several). Returns views flushed."""
+    global _PV_PENDING_SINCE
+    with _PV_LOCK:
+        items=[(k,v) for k,v in _PV_BUFFER.items()
+               if db is None or k[0]==db]
+        for k,_ in items:
+            del _PV_BUFFER[k]
+        if not _PV_BUFFER:
+            _PV_PENDING_SINCE=None
+    by_db={}
+    for (d,day,path),count in items:
+        by_db.setdefault(d,[]).append((day,path,count))
+    flushed=0
+    for d,rows in by_db.items():
+        _pv_upsert(d,rows)
+        flushed+=sum(c for _,_,c in rows)
+    return flushed
+
+def queue_page_view(db,path,user_agent=""):
+    """Buffer one view from a served page. Bots/health checks and
+    non-public paths are dropped. Never raises: counting must not
+    break a page."""
+    global _PV_PENDING_SINCE
+    try:
+        canonical=normalize_page_path(path)
+        if canonical is None:
+            return False
+        ua=(user_agent or "").lower()
+        if not ua or any(mark in ua for mark in _PV_BOT_UA):
+            return False
+        with _PV_LOCK:
+            key=(db,_pv_day(),canonical)
+            _PV_BUFFER[key]=_PV_BUFFER.get(key,0)+1
+            if _PV_PENDING_SINCE is None:
+                _PV_PENDING_SINCE=time.monotonic()
+            due=(sum(_PV_BUFFER.values())>=_PV_FLUSH_VIEWS or
+                 time.monotonic()-_PV_PENDING_SINCE>=_PV_FLUSH_SECONDS)
+        if due:
+            threading.Thread(target=_pv_flush_quietly,daemon=True,
+                             name="exmos-page-views").start()
+        return True
+    except Exception:
+        return False
+
+def _pv_flush_quietly():
+    try:
+        flush_page_views()
+    except Exception:
+        pass
+
+def page_view_stats(db,days=30,at=None):
+    """Operator-only aggregates: totals, per-day and per-page
+    counts for the last `days` JST days (today included)."""
+    flush_page_views(db)
+    today=_pv_day(at)
+    since=(datetime.fromisoformat(today)
+           -timedelta(days=max(1,int(days))-1)).date().isoformat()
+    week_since=(datetime.fromisoformat(today)
+                -timedelta(days=6)).date().isoformat()
+    init(db); con=mh.connect(db)
+    rows=con.execute(
+        "SELECT day,path,views FROM page_view_counts "
+        "WHERE day>=? ORDER BY day", (since,)).fetchall()
+    first=con.execute(
+        "SELECT MIN(day) FROM page_view_counts").fetchone()
+    con.close()
+    by_day={}; by_path={}
+    total=today_views=week_views=0
+    for day,path,views in rows:
+        by_day[day]=by_day.get(day,0)+views
+        by_path[path]=by_path.get(path,0)+views
+        total+=views
+        if day==today:
+            today_views+=views
+        if day>=week_since:
+            week_views+=views
+    return {"since":since,"today":today,"days":max(1,int(days)),
+            "recorded_from":first[0] if first else None,
+            "total_views":total,"today_views":today_views,
+            "last_7_days_views":week_views,
+            "by_day":[{"day":d,"views":by_day[d]}
+                      for d in sorted(by_day,reverse=True)],
+            "by_path":[{"path":p,"views":v} for p,v in
+                       sorted(by_path.items(),
+                              key=lambda kv:(-kv[1],kv[0]))]}
 
 def _ledger_count_uncached(db):
     init(db); con=mh.connect(db)

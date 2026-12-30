@@ -711,6 +711,14 @@ def make_handler(db):
                                  "max-age=31536000; includeSubDomains")
             for k,v in (headers or []): self.send_header(k,v)
             self.end_headers(); self.wfile.write(data)
+            # Access counts for operators (2026-12-30): a successful
+            # HTML page view is buffered as a day/path aggregate
+            # only. JSON APIs, redirects, errors, POSTs and admin
+            # pages never count. See P.queue_page_view.
+            if (getattr(self,"command","")=="GET" and code==200
+                    and ctype=="text/html"):
+                P.queue_page_view(db,urlparse(self.path).path,
+                                  self.headers.get("User-Agent",""))
         def _cookies(self):
             c=SimpleCookie(); c.load(self.headers.get("Cookie","")); return c
         def _session(self):
@@ -1056,6 +1064,14 @@ def make_handler(db):
                     P.grant_welcome_credit(db,pid)
                     return self._redirect(f"/mypage?lang={lang}",
                                           self._login_headers(pid))
+                elif u.path=="/admin/access":
+                    # Operator-only page-view aggregates (day/path
+                    # counts; no IP/UA/person stored). ?days=N
+                    # widens the window (default 30, max 365).
+                    if not self._admin_gate(): return
+                    try: days=min(365,max(1,int(q.get("days",["30"])[0])))
+                    except ValueError: days=30
+                    self._send(200,P.page_view_stats(db,days=days))
                 elif u.path=="/admin":
                     if not self._admin_gate(): return
                     items=P.list_research(db,"all")
